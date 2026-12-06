@@ -8,11 +8,18 @@ import LanguageSwitcherLocalization
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let languageStore = AppLanguageStore()
-    private lazy var applicationCoordinator = ApplicationCoordinator(
-        identity: AppCompositionRoot.identity,
-        appController: AppCompositionRoot.makeAppController(),
-        languageStore: languageStore
-    )
+    private lazy var applicationCoordinator: ApplicationCoordinator = {
+        let identity = AppCompositionRoot.identity
+        return ApplicationCoordinator(
+            identity: identity,
+            appController: AppCompositionRoot.makeAppController(),
+            languageStore: languageStore,
+            updateChecker: AppCompositionRoot.makeReleaseChecker(identity: identity),
+            makeUpdateInstaller: { quit in
+                AppCompositionRoot.makeReleaseInstaller(identity: identity, quit: quit)
+            }
+        )
+    }()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let launchEvent = NSAppleEventManager.shared().currentAppleEvent

@@ -283,10 +283,9 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
         hosting = NSHostingController(rootView: PanelContent(
             presentation: presentation, updates: updates, name: identity.productName,
-            width: Self.panelContentWidth, settingsButton: makeSettingsButton(),
+            width: Self.panelContentWidth, settingsButton: makeSettingsButton(), updateButton: makeUpdateButton(),
             textTools: textToolsController, keyboardSwitching: keyboardSwitchingController,
-            resume: { [weak self] in self?.resumeInputMonitoring() },
-            openRelease: { [weak self] in self?.openAvailableRelease() }
+            resume: { [weak self] in self?.resumeInputMonitoring() }
         ))
         hosting.sizingOptions = []
         documentView.addSubview(hosting.view)
@@ -335,6 +334,17 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private func updateScrollViewport() {
         scrollView.hasVerticalScroller = documentView.frame.height > scrollView.bounds.height + 0.5
         scrollView.reflectScrolledClipView(scrollView.contentView)
+    }
+
+    private func makeUpdateButton() -> NSButton {
+        let button = AppStyle.StatusLinkButton(title: localized("Update available"), target: self,
+                                               action: #selector(showUpdate(_:)))
+        button.isBordered = false
+        button.font = AppStyle.Font.statusText
+        button.contentTintColor = AppStyle.Color.statusLink
+        button.identifier = NSUserInterfaceItemIdentifier("ShowAvailableUpdate")
+        button.toolTip = localizedFormat("About %@", identity.productName)
+        return button
     }
 
     private func makeSettingsButton() -> NSPopUpButton {
@@ -556,10 +566,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         aboutWindowController.showWindow(returningTo: returnToSource)
     }
 
-    @objc private func openAvailableRelease() {
-        guard let release = updates.availableRelease else { return }
-        closePanel()
-        NSWorkspace.shared.open(release.url)
+    @objc private func showUpdate(_ sender: AppStyle.StatusLinkButton) {
+        guard let source = sender.window else { return }
+        let focus = sender.isTrackingMouse ? nil : AppStyle.restorableControl(in: source)
+        aboutWindowController.showWindow(returningTo: leaveForAuxiliaryWindow(from: source, restoringFocusTo: focus))
     }
 
     @objc private func exitAction() {

@@ -172,12 +172,9 @@ jobs:
 
       - name: Prepare unsigned release app
         if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Release tag must use the vMAJOR.MINOR.PATCH format." >&2
-            exit 1
-          fi
-
           if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
             echo "Release tag must point to a commit from main." >&2
             exit 1
@@ -190,19 +187,22 @@ jobs:
             exit 1
           fi
           app="${apps[0]}"
-          version="${GITHUB_REF_NAME#v}"
-          app_version="$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist")"
-          if [[ "$app_version" != "$version" ]]; then
-            echo "Tag $GITHUB_REF_NAME does not match app version $app_version." >&2
-            exit 1
-          fi
+          tags="$(mktemp "$RUNNER_TEMP/languageswitcher-published-tags.XXXXXXXX")"
+          trap 'rm -f "$tags"' EXIT
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' > "$tags"
+          python3 Tools/Release/release_metadata.py --app "$app" --tag "$GITHUB_REF_NAME" --published-tags "$tags"
 
           mkdir -p unsigned
           archive_stem="${GITHUB_REPOSITORY#*/}"
+          version="${GITHUB_REF_NAME#v}"
           archive="${archive_stem}-${version}-unsigned.zip"
           ditto -c -k --sequesterRsrc --keepParent "$app" "unsigned/$archive"
           cp "$APP_ENTITLEMENTS_PATH" unsigned/App.entitlements
           cp .github/scripts/trust-certificate.swift unsigned/trust-certificate.swift
+          mkdir unsigned/distribution
+          cp .github/scripts/package-release.sh Tools/Release/{release_metadata,sign_update_manifest}.py unsigned/distribution/
+          cp -R Design/Distribution unsigned/distribution/layout
           unzip -t "unsigned/$archive"
 
       - name: Upload unsigned release app
@@ -214,6 +214,7 @@ jobs:
             unsigned/*-unsigned.zip
             unsigned/App.entitlements
             unsigned/trust-certificate.swift
+            unsigned/distribution/
           if-no-files-found: error
           retention-days: 7
 
@@ -240,7 +241,7 @@ jobs:
           mkdir -p release-work
           unzip -q "unsigned/${archive_stem}-${version}-unsigned.zip" -d release-work
 
-      - name: Sign release app with stable identity
+      - name: Sign and package release assets
         env:
           SIGNING_CERTIFICATE_P12: ${{ secrets.MACOS_SIGNING_CERTIFICATE_P12 }}
           SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD }}
@@ -262,12 +263,6 @@ jobs:
             exit 1
           fi
           app="${apps[0]}"
-          certificate_path="$RUNNER_TEMP/release-signing.p12"
-          certificate_pem="$RUNNER_TEMP/release-signing.crt"
-          certificate_der="$RUNNER_TEMP/release-signing.der"
-          keychain_path="$RUNNER_TEMP/release-signing.keychain-db"
-          keychain_password="$(openssl rand -base64 36 | tr -d '\n')"
-          trust_tool="$RUNNER_TEMP/languageswitcher-trust-certificate"
           expected_identity="$(printf '%s' "$SIGNING_CERTIFICATE_SHA1" | tr '[:lower:]' '[:upper:]')"
           if [[ -z "$SIGNING_CERTIFICATE_NAME" || ! "$expected_identity" =~ ^[A-F0-9]{40}$ ]]; then
             echo "The release-signing environment has invalid certificate configuration." >&2
@@ -283,14 +278,26 @@ jobs:
             [[ -n "$keychain" ]] && original_keychains+=("$keychain")
           done < <(security list-keychains -d user)
 
+          umask 077
+          signing_work="$(mktemp -d "$RUNNER_TEMP/languageswitcher-signing.XXXXXXXX")"
+          certificate_path="$signing_work/release-signing.p12"
+          certificate_pem="$signing_work/release-signing.crt"
+          certificate_der="$signing_work/release-signing.der"
+          keychain_path="$signing_work/release-signing.keychain-db"
+          update_key="$signing_work/update-signing.key"
+          trust_tool="$signing_work/languageswitcher-trust-certificate"
           cleanup() {
             security list-keychains -d user -s "${original_keychains[@]}" >/dev/null 2>&1 || true
             security delete-keychain "$keychain_path" >/dev/null 2>&1 || true
-            rm -f "$certificate_path" "$certificate_pem" "$certificate_der" "$trust_tool"
+            rm -rf "$signing_work"
           }
           trap cleanup EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          keychain_password="$(openssl rand -base64 36 | tr -d '\n')"
 
           printf '%s' "$SIGNING_CERTIFICATE_P12" | base64 --decode > "$certificate_path"
+          unset SIGNING_CERTIFICATE_P12
           security create-keychain -p "$keychain_password" "$keychain_path"
           security set-keychain-settings -lut 3600 "$keychain_path"
           security unlock-keychain -p "$keychain_password" "$keychain_path"
@@ -305,6 +312,11 @@ jobs:
             -p \
             "$keychain_path" \
             > "$certificate_pem"
+          certificate_sha1="$(/usr/bin/openssl x509 -in "$certificate_pem" -noout -fingerprint -sha1 | cut -d= -f2 | tr -d ':')"
+          if [[ "$certificate_sha1" != "$expected_identity" ]]; then
+            echo "Unexpected release signing certificate fingerprint." >&2
+            exit 1
+          fi
           echo "Trusting the release certificate on this ephemeral runner"
           openssl x509 -in "$certificate_pem" -outform DER -out "$certificate_der"
           # The security CLI can wait for UI on hosted macOS 26 runners.
@@ -348,7 +360,7 @@ jobs:
             -R="$verification_requirement" \
             "$app"
 
-          signed_entitlements="$RUNNER_TEMP/signed-entitlements.plist"
+          signed_entitlements="$signing_work/signed-entitlements.plist"
           codesign -d --entitlements :- "$app" > "$signed_entitlements" 2>/dev/null
           python3 - "$signed_entitlements" <<'PY'
           import os
@@ -365,44 +377,22 @@ jobs:
           assert not temporary, f'Signed app has temporary sandbox exceptions: {temporary}'
           PY
 
-      - name: Package signed release assets
-        run: |
+          # The manifest uses the same RSA private key as the app's pinned leaf certificate.
+          /usr/bin/openssl pkcs12 -in "$certificate_path" -nocerts -nodes -passin env:SIGNING_CERTIFICATE_PASSWORD |
+            /usr/bin/openssl pkey -out "$update_key"
+          unset SIGNING_CERTIFICATE_PASSWORD
+          rm -f "$certificate_path"
+
           version="${GITHUB_REF_NAME#v}"
-          shopt -s nullglob
-          apps=(release-work/*.app)
-          if (( ${#apps[@]} != 1 )); then
-            echo "Expected exactly one signed app, found ${#apps[@]}." >&2
-            exit 1
-          fi
-          app="${apps[0]}"
           archive_stem="${GITHUB_REPOSITORY#*/}"
-          archive="${archive_stem}-${version}-macos-universal.zip"
           disk_image="${archive_stem}-${version}-macos-universal.dmg"
-          product_name="$(plutil -extract CFBundleDisplayName raw -o - "$app/Contents/Info.plist")"
-          if [[ -z "$product_name" ]]; then
-            echo "Signed app has no CFBundleDisplayName." >&2
-            exit 1
-          fi
-          mkdir -p dist
-          ditto -c -k --sequesterRsrc --keepParent "$app" "dist/$archive"
-          unzip -t "dist/$archive"
-
-          disk_image_root="$(mktemp -d)"
-          cleanup() {
-            rm -rf "$disk_image_root"
-          }
-          trap cleanup EXIT
-          cp -R "$app" "$disk_image_root/"
-          ln -s /Applications "$disk_image_root/Applications"
-          hdiutil create \
-            -volname "$product_name" \
-            -srcfolder "$disk_image_root" \
-            -format UDZO \
-            -ov \
-            "dist/$disk_image"
-          hdiutil verify "dist/$disk_image"
-
-          (cd dist && shasum -a 256 "$archive" "$disk_image" > SHA256SUMS.txt)
+          umask 022
+          LANGUAGE_SWITCHER_DMG_LAYOUT_DIR="$PWD/unsigned/distribution/layout" \
+            LANGUAGE_SWITCHER_RELEASE_REQUIREMENT="$verification_requirement" \
+            bash unsigned/distribution/package-release.sh "$app" dist "$GITHUB_REF_NAME" "$archive_stem"
+          python3 unsigned/distribution/sign_update_manifest.py \
+            --app "$app" --dmg "dist/$disk_image" --tag "$GITHUB_REF_NAME" \
+            --key "$update_key" --certificate "$certificate_pem"
 
       - name: Publish release
         env:
@@ -440,6 +430,7 @@ jobs:
             gh release upload "$GITHUB_REF_NAME" \
               "dist/$disk_image#Universal macOS app (.dmg)" \
               "dist/$archive#Universal macOS app (.zip)" \
+              "dist/LanguageSwitcher-update.json#Signed update metadata" \
               "dist/SHA256SUMS.txt#SHA-256 checksum" \
               --clobber
             # Preserve reviewed notes when refreshing a prepared draft or
@@ -451,6 +442,7 @@ jobs:
             gh release create "$GITHUB_REF_NAME" \
               "dist/$disk_image#Universal macOS app (.dmg)" \
               "dist/$archive#Universal macOS app (.zip)" \
+              "dist/LanguageSwitcher-update.json#Signed update metadata" \
               "dist/SHA256SUMS.txt#SHA-256 checksum" \
               --verify-tag \
               --generate-notes \

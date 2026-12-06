@@ -17,11 +17,11 @@ final class ApplicationCoordinator: NSObject {
     private let identity: AppIdentity
     private let appController: AppController
     private let languageStore: AppLanguageStore
-    private lazy var updateChecker = GitHubReleaseChecker(
-        apiURL: identity.latestReleaseAPIURL,
-        releaseURL: identity.latestReleaseURL,
-        userAgent: identity.productName
-    )
+    private let updateChecker: GitHubReleaseChecker
+    private let makeUpdateInstaller: (@escaping () -> Void) -> ReleaseUpdateInstaller
+    private lazy var updateInstaller = makeUpdateInstaller { [weak self] in
+        self?.terminate()
+    }
     private var inputMonitoringPermission: InputMonitoringPermissionController {
         appController.inputMonitoringPermission
     }
@@ -43,11 +43,15 @@ final class ApplicationCoordinator: NSObject {
     init(
         identity: AppIdentity,
         appController: AppController,
-        languageStore: AppLanguageStore
+        languageStore: AppLanguageStore,
+        updateChecker: GitHubReleaseChecker,
+        makeUpdateInstaller: @escaping (@escaping () -> Void) -> ReleaseUpdateInstaller
     ) {
         self.identity = identity
         self.appController = appController
         self.languageStore = languageStore
+        self.updateChecker = updateChecker
+        self.makeUpdateInstaller = makeUpdateInstaller
     }
 
     func start(inBackground: Bool) {
@@ -107,6 +111,7 @@ final class ApplicationCoordinator: NSObject {
 
     func stop() {
         updateChecker.cancel()
+        updateInstaller.cancel()
         appController.stopKeyboardMonitoring()
     }
 
@@ -222,7 +227,7 @@ final class ApplicationCoordinator: NSObject {
             },
             textToolsController: textTools,
             keyboardSwitchingController: keyboardSwitching,
-            aboutWindowController: AboutWindowController(identity: identity, updates: updateChecker),
+            aboutWindowController: AboutWindowController(identity: identity, updates: updateChecker, installer: updateInstaller),
             updates: updateChecker,
             currentState: { [weak self] in
                 StatusMenuState(
@@ -444,6 +449,7 @@ final class ApplicationCoordinator: NSObject {
     private func restartApplication(onFailure: (() -> Void)? = nil) {
         guard !isRestarting else { return }
         isRestarting = true
+        updateInstaller.cancel()
         dismissInputMonitoringWarning()
         warnings.dismiss(.restartError)
         let wasKeyboardMonitoringRunning = appController.isKeyboardMonitoringRunning

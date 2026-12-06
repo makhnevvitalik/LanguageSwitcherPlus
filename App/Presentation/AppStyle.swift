@@ -105,26 +105,32 @@ enum AppStyle {
         static let headerHorizontalInset: CGFloat = 4
         static let headerVersionSpacing: CGFloat = 6
         static let headerStatusSpacing: CGFloat = 1
-        static let headerStatusHeight: CGFloat = 16
+        static let headerStatusHeight: CGFloat = 20
         static let settingsButtonSize = NSSize(width: 34, height: 30)
         static let windowInset: CGFloat = 24
         static let windowTopInset: CGFloat = 20
     }
 
     enum AboutLayout {
-        static let width: CGFloat = 400
+        static let width: CGFloat = 420
         static let iconSize: CGFloat = 56
         static let headerSpacing: CGFloat = 14
         static let versionSpacing: CGFloat = 4
         static let contentSpacing: CGFloat = 8
-        static let actionSpacing: CGFloat = 12
         static let statusHeight: CGFloat = 16
-        static let statusFooterSpacing: CGFloat = 6
-        static let updateButtonWidth: CGFloat = 170
+        static let updateButtonWidth: CGFloat = 180
+        static let installButtonWidth: CGFloat = 170
+        static let releaseCardInset: CGFloat = 12
         static let bottomInset: CGFloat = 16
     }
 
     enum Color {
+        static let error = NSColor(name: "ErrorStatus") { appearance in
+            if appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua {
+                return NSColor(srgbRed: 1, green: 104 / 255, blue: 109 / 255, alpha: 1)
+            }
+            return NSColor(srgbRed: 185 / 255, green: 28 / 255, blue: 44 / 255, alpha: 1)
+        }
         static let success = NSColor(name: "SuccessStatus") { appearance in
             if appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua {
                 return NSColor(calibratedRed: 0.44, green: 0.79, blue: 0.55, alpha: 1)
@@ -132,6 +138,19 @@ enum AppStyle {
             return NSColor(calibratedRed: 0.10, green: 0.43, blue: 0.23, alpha: 1)
         }
         static let cardBackground = NSColor.controlBackgroundColor
+        static let prominentAction = NSColor(name: "ProminentAction") { appearance in
+            var fill = NSColor.controlAccentColor
+            appearance.performAsCurrentDrawingAppearance {
+                fill = compactSelectionBackground()
+            }
+            return fill
+        }
+        static let statusLink = NSColor(name: "StatusLink") { appearance in
+            if appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua {
+                return NSColor(srgbRed: 0.67, green: 0.89, blue: 1, alpha: 1)
+            }
+            return NSColor(srgbRed: 0, green: 0.24, blue: 0.55, alpha: 1)
+        }
         static let stateDetailText = NSColor(name: "StateDetailText") { appearance in
             let dark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             let contrast = appearance.bestMatch(from: [
@@ -228,6 +247,24 @@ extension AppStyle {
             if let window, window.firstResponder === self {
                 window.makeFirstResponder(nil)
             }
+        }
+    }
+
+    final class StatusLinkButton: NSButton {
+        private(set) var isTrackingMouse = false
+
+        override var fittingSize: NSSize {
+            let size = super.fittingSize
+            return NSSize(width: size.width, height: max(size.height, Layout.headerStatusHeight))
+        }
+
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func mouseDown(with event: NSEvent) {
+            isTrackingMouse = true
+            defer { isTrackingMouse = false }
+            window?.makeFirstResponder(nil)
+            super.mouseDown(with: event)
         }
     }
 

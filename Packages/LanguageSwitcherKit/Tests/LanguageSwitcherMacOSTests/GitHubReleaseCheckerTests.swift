@@ -26,6 +26,48 @@ final class GitHubReleaseCheckerTests: XCTestCase {
         XCTAssertEqual(evaluate(tag: "v1.1.0"), .updateAvailable(.init(tag: "v1.1.0", url: releaseURL)))
     }
 
+    func testOffersInstallationOnlyWithBothExpectedUploadedAssets() {
+        let manifest: [String: Any] = ["name": "LanguageSwitcher-update.json", "state": "uploaded", "size": 1_024]
+        let image: [String: Any] = ["name": "app-1.1.0-macos-universal.dmg", "state": "uploaded", "size": 1_000_000]
+        let invalidImages = [
+            ["name": "other-1.1.0-macos-universal.dmg", "state": "uploaded", "size": 1_000_000],
+            ["name": "app-1.0.9-macos-universal.dmg", "state": "uploaded", "size": 1_000_000],
+            ["name": "app-1.1.0-macos-universal.dmg", "state": "new", "size": 1_000_000],
+            ["name": "app-1.1.0-macos-universal.dmg", "state": "uploaded", "size": 0],
+            ["name": "app-1.1.0-macos-universal.dmg", "state": "uploaded", "size": 2_000_000_000],
+            ["name": "app-1.1.0-macos-universal.dmg", "state": "uploaded", "size": "unknown"]
+        ] as [[String: Any]]
+
+        XCTAssertEqual(evaluate(tag: "v1.1.0", assets: [manifest, image], assetStem: "app"),
+                       .updateAvailable(.init(tag: "v1.1.0", url: releaseURL, canInstall: true)))
+        for assets in [[], [image], [manifest]] + invalidImages.map({ [manifest, $0] }) {
+            XCTAssertEqual(evaluate(tag: "v1.1.0", assets: assets, assetStem: "app"),
+                           .updateAvailable(.init(tag: "v1.1.0", url: releaseURL)))
+        }
+        XCTAssertEqual(evaluate(tag: "v1.1.0", assets: [manifest, image]),
+                       .updateAvailable(.init(tag: "v1.1.0", url: releaseURL)))
+        for tag in ["1.1.0", "V1.1.0", "v1.01.0", "v1.1"] {
+            XCTAssertEqual(evaluate(tag: tag, assets: [manifest, image], assetStem: "app"),
+                           .updateAvailable(.init(tag: tag, url: releaseURL)))
+        }
+    }
+
+    func testManualChecksJoinAutomaticRequestAndReceiveItsResult() async {
+        let transport = ReleaseTransportFake()
+        let checker = makeChecker(transport)
+        var completions: [ReleaseUpdateResult] = []
+        checker.startAutomaticChecks()
+        checker.check { completions.append($0) }
+        checker.check { completions.append($0) }
+        XCTAssertEqual(transport.requests.count, 1)
+
+        let result = ReleaseUpdateResult.updateAvailable(.init(tag: "v1.1.0", url: releaseURL))
+        transport.completions[0](releaseData("v1.1.0"), response(), nil)
+        await flushMainQueue()
+        XCTAssertEqual(completions, [result, result])
+        XCTAssertEqual(checker.state, .finished(result))
+    }
+
     func testInvalidVersionsAndMalformedReleaseAreReported() {
         for tag in ["", "v", "1..2", "1.-1.0", "latest", "1.1.0-beta.1"] {
             XCTAssertEqual(evaluate(tag: tag), .failure(.invalidRelease), tag)
@@ -181,14 +223,16 @@ final class GitHubReleaseCheckerTests: XCTestCase {
             transport: { transport.makeTask($0, completion: $1) })
     }
 
-    private func evaluate(tag: String, url: String? = nil, current: String? = "1.0.2") -> ReleaseUpdateResult {
-        GitHubReleaseChecker.evaluate(data: releaseData(tag, url: url), response: response(), error: nil,
-            currentVersion: current, fallbackReleaseURL: releaseURL)
+    private func evaluate(tag: String, url: String? = nil, current: String? = "1.0.2",
+                          assets: [[String: Any]]? = nil, assetStem: String? = nil) -> ReleaseUpdateResult {
+        GitHubReleaseChecker.evaluate(data: releaseData(tag, url: url, assets: assets), response: response(), error: nil,
+            currentVersion: current, fallbackReleaseURL: releaseURL, installableAssetStem: assetStem)
     }
 
-    private func releaseData(_ tag: String, url: String? = nil) -> Data {
-        var json = ["tag_name": tag]
+    private func releaseData(_ tag: String, url: String? = nil, assets: [[String: Any]]? = nil) -> Data {
+        var json: [String: Any] = ["tag_name": tag]
         if let url { json["html_url"] = url }
+        if let assets { json["assets"] = assets }
         return try! JSONSerialization.data(withJSONObject: json)
     }
 

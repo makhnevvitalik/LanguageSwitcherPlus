@@ -411,6 +411,16 @@
         }
       }
     },
+    "Could not verify the update to version %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось проверить обновление до версии %@."
+          }
+        }
+      }
+    },
     "Create Finder Alias": {
       "localizations": {
         "ru": {
@@ -467,6 +477,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Удалить символ справа"
+          }
+        }
+      }
+    },
+    "Download and Install…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать и установить…"
+          }
+        }
+      }
+    },
+    "Downloading…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачиваем…"
           }
         }
       }
@@ -1351,6 +1381,16 @@
         }
       }
     },
+    "%@ will open the disk image and quit.\nIn Finder, drag the new version to Applications.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ откроет образ и завершит работу.\nВ Finder перетащите новую версию в «Программы»."
+          }
+        }
+      }
+    },
     "A macOS shortcut may take precedence": {
       "localizations": {
         "ru": {
@@ -1387,16 +1427,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Проверить обновления"
-          }
-        }
-      }
-    },
-    "Checking GitHub for updates…": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Проверяем обновления на GitHub…"
           }
         }
       }
@@ -1507,6 +1537,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Не удалось определить версию приложения."
+          }
+        }
+      }
+    },
+    "Could not download version %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось скачать версию %@."
+          }
+        }
+      }
+    },
+    "Could not open the disk image for version %@.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось открыть образ версии %@."
           }
         }
       }

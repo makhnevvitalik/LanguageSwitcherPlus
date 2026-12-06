@@ -18,10 +18,12 @@ public enum ReleaseUpdateFailure: Equatable {
 public struct AvailableRelease: Equatable {
     public let tag: String
     public let url: URL
+    public let canInstall: Bool
 
-    public init(tag: String, url: URL) {
+    public init(tag: String, url: URL, canInstall: Bool = false) {
         self.tag = tag
         self.url = url
+        self.canInstall = canInstall
     }
 }
 
@@ -48,28 +50,32 @@ public final class GitHubReleaseChecker: ObservableObject {
     private let apiURL: URL
     private let releaseURL: URL
     private let userAgent: String
+    private let installableAssetStem: String?
     private var automaticChecks: Task<Void, Never>?
     private let currentVersion: () -> String?
     private let transport: Transport
     private var task: ReleaseRequestTask?
     private var requestID: UUID?
+    private var listeners: [(ReleaseUpdateResult) -> Void] = []
 
     public convenience init(
         apiURL: URL, releaseURL: URL, userAgent: String,
         currentVersion: @escaping () -> String? = {
             Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-        }
+        }, installableAssetStem: String? = nil
     ) {
         self.init(apiURL: apiURL, releaseURL: releaseURL, userAgent: userAgent,
-                  currentVersion: currentVersion,
+                  currentVersion: currentVersion, installableAssetStem: installableAssetStem,
                   transport: { URLSession.shared.dataTask(with: $0, completionHandler: $1) })
     }
 
     init(apiURL: URL, releaseURL: URL, userAgent: String,
-         currentVersion: @escaping () -> String?, transport: @escaping Transport) {
+         currentVersion: @escaping () -> String?, installableAssetStem: String? = nil,
+         transport: @escaping Transport) {
         self.apiURL = apiURL
         self.releaseURL = releaseURL
         self.userAgent = userAgent
+        self.installableAssetStem = installableAssetStem
         self.currentVersion = currentVersion
         self.transport = transport
     }
@@ -88,11 +94,13 @@ public final class GitHubReleaseChecker: ObservableObject {
         check()
     }
 
-    public func check() {
-        guard state != .checking else { return }
+    public func check(completion: ((ReleaseUpdateResult) -> Void)? = nil) {
+        if let completion { listeners.append(completion) }
+        guard requestID == nil else { return }
         let id = UUID()
         requestID = id
         state = .checking
+        guard requestID == id else { return }
         let version = currentVersion()
         var request = URLRequest(url: apiURL,
                                  cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
@@ -102,10 +110,10 @@ public final class GitHubReleaseChecker: ObservableObject {
         task = transport(request) { [weak self] data, response, error in
             DispatchQueue.main.async {
                 guard let self, self.requestID == id else { return }
-                self.requestID = nil
                 self.task = nil
                 let result = Self.evaluate(data: data, response: response, error: error,
-                                           currentVersion: version, fallbackReleaseURL: self.releaseURL)
+                                           currentVersion: version, fallbackReleaseURL: self.releaseURL,
+                                           installableAssetStem: self.installableAssetStem)
                 let nextRelease: AvailableRelease?
                 switch result {
                 case let .updateAvailable(release): nextRelease = release
@@ -114,6 +122,11 @@ public final class GitHubReleaseChecker: ObservableObject {
                 }
                 if self.availableRelease != nextRelease { self.availableRelease = nextRelease }
                 self.state = .finished(result)
+                guard self.requestID == id else { return }
+                self.requestID = nil
+                let listeners = self.listeners
+                self.listeners.removeAll()
+                for listener in listeners { listener(result) }
             }
         }
         task?.resume()
@@ -125,6 +138,7 @@ public final class GitHubReleaseChecker: ObservableObject {
         requestID = nil
         task?.cancel()
         task = nil
+        listeners.removeAll()
         if state == .checking { state = .idle }
     }
 
@@ -134,7 +148,8 @@ public final class GitHubReleaseChecker: ObservableObject {
     }
 
     nonisolated static func evaluate(data: Data?, response: URLResponse?, error: Error?,
-                                     currentVersion: String?, fallbackReleaseURL: URL) -> ReleaseUpdateResult {
+                                     currentVersion: String?, fallbackReleaseURL: URL,
+                                     installableAssetStem: String? = nil) -> ReleaseUpdateResult {
         if error != nil { return .failure(.network) }
         guard let response = response as? HTTPURLResponse else { return .failure(.invalidResponse) }
         if response.statusCode == 404 { return .notPublished }
@@ -153,7 +168,8 @@ public final class GitHubReleaseChecker: ObservableObject {
         guard latest > current else { return .upToDate }
         let url = release.htmlURL.flatMap { trustedReleaseURL($0, fallbackReleaseURL: fallbackReleaseURL) }
             ?? fallbackReleaseURL
-        return .updateAvailable(AvailableRelease(tag: release.tagName, url: url))
+        return .updateAvailable(AvailableRelease(tag: release.tagName, url: url,
+                                                 canInstall: release.canInstall(assetStem: installableAssetStem)))
     }
 
     private struct Release: Decodable {
@@ -161,8 +177,39 @@ public final class GitHubReleaseChecker: ObservableObject {
         let htmlURL: String?
         let prerelease: Bool?
         let draft: Bool?
-        enum CodingKeys: String, CodingKey {
-            case tagName = "tag_name", htmlURL = "html_url", prerelease, draft
+        private let assets: [Asset]?
+
+        private struct Asset: Decodable {
+            let name: String?
+            let state: String?
+            let size: Int64?
+        }
+
+        func canInstall(assetStem: String?) -> Bool {
+            guard let assetStem, let assets, let diskImage = ReleaseUpdatePackage.diskImageName(
+                assetStem: assetStem, releaseTag: tagName
+            ) else { return false }
+            return hasUploaded(ReleaseUpdatePackage.manifestName, limit: ReleaseUpdatePackage.manifestLimit)
+                && hasUploaded(diskImage, limit: ReleaseUpdatePackage.diskImageLimit)
+
+            func hasUploaded(_ name: String, limit: Int64) -> Bool {
+                assets.contains { asset in
+                    asset.name == name && asset.state == "uploaded" && asset.size.map { (1...limit).contains($0) } == true
+                }
+            }
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case tagName = "tag_name", htmlURL = "html_url", prerelease, draft, assets
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            tagName = try container.decode(String.self, forKey: .tagName)
+            htmlURL = try container.decodeIfPresent(String.self, forKey: .htmlURL)
+            prerelease = try container.decodeIfPresent(Bool.self, forKey: .prerelease)
+            draft = try container.decodeIfPresent(Bool.self, forKey: .draft)
+            assets = try? container.decode([Asset].self, forKey: .assets)
         }
     }
 
@@ -180,7 +227,7 @@ public final class GitHubReleaseChecker: ObservableObject {
 }
 
 /// Numeric app/release versions, with an optional Git tag prefix (v or V).
-private struct AppVersion: Comparable {
+struct AppVersion: Comparable {
     private let components: [Int]
 
     init?(_ rawValue: String) {
@@ -195,6 +242,12 @@ private struct AppVersion: Comparable {
             numbers.append(number)
         }
         components = numbers + Array(repeating: 0, count: 3 - numbers.count)
+    }
+
+    init?(releaseVersion: String) {
+        guard let version = Self(releaseVersion),
+              releaseVersion == version.components.map(String.init).joined(separator: ".") else { return nil }
+        self = version
     }
 
     static func < (lhs: Self, rhs: Self) -> Bool {

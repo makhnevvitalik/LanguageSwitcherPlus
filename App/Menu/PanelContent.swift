@@ -18,10 +18,10 @@ struct PanelContent: View {
     let name: String
     let width: CGFloat
     let settingsButton: NSPopUpButton
+    let updateButton: NSButton
     let textTools: TextToolsMenuController
     let keyboardSwitching: KeyboardSwitchingMenuController
     let resume: () -> Void
-    let openRelease: () -> Void
 
     private static let brandIcon = AppStyle.Icon.brandImage(NSApp.applicationIconImage, size: AppStyle.Icon.brandSize)
 
@@ -71,9 +71,8 @@ struct PanelContent: View {
                     }.fixedSize(horizontal: false, vertical: true)
                 }
                 if updates.availableRelease != nil {
-                    Button(localized("Update available"), action: openRelease)
-                        .buttonStyle(.link)
-                        .font(Font(AppStyle.Font.statusText))
+                    PanelNativeControl(view: updateButton)
+                        .padding(.leading, -2)
                         .frame(minHeight: AppStyle.Layout.headerStatusHeight)
                 } else {
                     Color.clear.frame(width: 0, height: AppStyle.Layout.headerStatusHeight)
