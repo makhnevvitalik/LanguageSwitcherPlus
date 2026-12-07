@@ -51,9 +51,6 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-/usr/bin/ditto -c -k --sequesterRsrc --keepParent "$app" "$stage/$stem.zip"
-/usr/bin/unzip -tq "$stage/$stem.zip"
-
 # Preserve the HFS+ volume and background file identities referenced by Finder.
 writable="$stage/layout-rw.dmg"
 /usr/bin/hdiutil convert -quiet "$layout/FinderLayout-$edition.dmg" -format UDRW -o "$writable"
@@ -88,5 +85,5 @@ fi
 /usr/bin/hdiutil detach -quiet "$mount"
 mounted=''
 
-(cd "$stage" && /usr/bin/shasum -a 256 "$stem.zip" "$stem.dmg" > SHA256SUMS.txt)
-/bin/mv "$stage/$stem.zip" "$stage/$stem.dmg" "$stage/SHA256SUMS.txt" "$dist/"
+(cd "$stage" && /usr/bin/shasum -a 256 "$stem.dmg" > SHA256SUMS.txt)
+/bin/mv "$stage/$stem.dmg" "$stage/SHA256SUMS.txt" "$dist/"

@@ -401,7 +401,6 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#v}"
           archive_stem="${GITHUB_REPOSITORY#*/}"
-          archive="${archive_stem}-${version}-macos-universal.zip"
           disk_image="${archive_stem}-${version}-macos-universal.dmg"
           shopt -s nullglob
           apps=(release-work/*.app)
@@ -429,7 +428,6 @@ jobs:
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" \
               "dist/$disk_image#Universal macOS app (.dmg)" \
-              "dist/$archive#Universal macOS app (.zip)" \
               "dist/LanguageSwitcher-update.json#Signed update metadata" \
               "dist/SHA256SUMS.txt#SHA-256 checksum" \
               --clobber
@@ -441,7 +439,6 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" \
               "dist/$disk_image#Universal macOS app (.dmg)" \
-              "dist/$archive#Universal macOS app (.zip)" \
               "dist/LanguageSwitcher-update.json#Signed update metadata" \
               "dist/SHA256SUMS.txt#SHA-256 checksum" \
               --verify-tag \
