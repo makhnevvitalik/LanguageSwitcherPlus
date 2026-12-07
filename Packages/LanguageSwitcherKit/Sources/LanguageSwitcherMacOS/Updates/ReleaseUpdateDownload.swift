@@ -5,14 +5,7 @@ import CoreServices
 import Foundation
 
 struct ReleaseUpdateDownload {
-    struct DiskImage {
-        let url: URL
-        let directory: URL
-
-        func remove() {
-            try? FileManager.default.removeItem(at: directory)
-        }
-    }
+    struct SaveError: Error {}
 
     let repositoryURL: URL
     let assetStem: String
@@ -21,7 +14,8 @@ struct ReleaseUpdateDownload {
     let certificateSHA256: String
     let installedBundle: Bundle
 
-    func prepare(_ release: AvailableRelease) async throws -> DiskImage {
+    func save(_ release: AvailableRelease,
+              choosingDestination: @MainActor (String) async -> URL?) async throws -> URL? {
         try Task.checkCancellation()
         guard let installed = ReleaseUpdatePackage.Identity(bundle: installedBundle, identifier: bundleIdentifier),
               let name = ReleaseUpdatePackage.diskImageName(assetStem: assetStem, releaseTag: release.tag) else {
@@ -45,7 +39,11 @@ struct ReleaseUpdateDownload {
         defer { try? FileManager.default.removeItem(at: file) }
         try Task.checkCancellation()
         try Self.validate(response)
-        return try stage(file, named: name, source: source, asset: package.dmg)
+        try package.dmg.verify(file)
+        guard let destination = await choosingDestination(name) else { return nil }
+        try Task.checkCancellation()
+        try Self.saveVerifiedImage(file, to: destination, source: source, agent: assetStem, asset: package.dmg)
+        return destination
     }
 
     private func assetsURL(tag: String) throws -> URL {
@@ -72,59 +70,40 @@ struct ReleaseUpdateDownload {
         return envelope
     }
 
-    private func stage(_ file: URL, named name: String, source: URL, asset: ReleaseUpdatePackage.Asset) throws -> DiskImage {
+    static func saveVerifiedImage(_ file: URL, to destination: URL, source: URL, agent: String,
+                                  asset: ReleaseUpdatePackage.Asset) throws {
         let manager = FileManager.default
-        let caches = try manager.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        let updates = caches.appendingPathComponent("\(bundleIdentifier).Updates", isDirectory: true)
-        try manager.createDirectory(at: updates, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        guard try updates.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false else {
-            throw CocoaError(.fileWriteInvalidFileName)
-        }
-        Self.removeStaleDownloads(in: updates)
-        try Task.checkCancellation()
-        let directory = updates.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try manager.createDirectory(at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-        let image = DiskImage(url: directory.appendingPathComponent(name), directory: directory)
         do {
-            try manager.moveItem(at: file, to: image.url)
-            try asset.verify(image.url)
-            try quarantine(image.url, source: source)
-            try Task.checkCancellation()
-            return image
+            // The save panel grants access to this file. Copy straight from the
+            // network temporary file to preserve the user-selected destination.
+            try manager.copyItem(at: file, to: destination)
         } catch {
-            image.remove()
-            throw error
+            throw SaveError()
+        }
+
+        do {
+            try asset.verify(destination)
+            try quarantine(destination, source: source, agent: agent)
+        } catch {
+            try? manager.removeItem(at: destination)
+            if error is ReleaseUpdatePackage.VerificationError || error is CancellationError { throw error }
+            throw SaveError()
         }
     }
 
-    static func removeStaleDownloads(in updates: URL) {
-        let manager = FileManager.default
-        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .creationDateKey]
-        guard let entries = try? manager.contentsOfDirectory(at: updates, includingPropertiesForKeys: Array(keys)) else { return }
-        // Keep recently handed-off images available to Finder, and reclaim old images left after a process exit.
-        let cutoff = Date().addingTimeInterval(-7 * 24 * 60 * 60)
-        for entry in entries {
-            guard UUID(uuidString: entry.lastPathComponent) != nil,
-                  let properties = try? entry.resourceValues(forKeys: keys),
-                  properties.isDirectory == true, properties.isSymbolicLink == false,
-                  let created = properties.creationDate, created < cutoff else { continue }
-            try? manager.removeItem(at: entry)
-        }
-    }
-
-    private func quarantine(_ file: URL, source: URL) throws {
+    private static func quarantine(_ file: URL, source: URL, agent: String) throws {
         var file = file
         guard try file.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties == nil else { return }
         var values = URLResourceValues()
         values.quarantineProperties = [
             kLSQuarantineTypeKey as String: kLSQuarantineTypeOtherDownload,
-            kLSQuarantineAgentNameKey as String: assetStem,
+            kLSQuarantineAgentNameKey as String: agent,
             kLSQuarantineTimeStampKey as String: Date(),
             kLSQuarantineDataURLKey as String: source
         ]
         try file.setResourceValues(values)
         guard try file.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties != nil else {
-            throw ReleaseUpdatePackage.VerificationError.invalidDiskImage
+            throw SaveError()
         }
     }
 

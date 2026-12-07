@@ -13,9 +13,10 @@ import Combine
 import Foundation
 import LanguageSwitcherEdition
 import LanguageSwitcherMacOS
+import UniformTypeIdentifiers
 
 @MainActor
-final class AboutWindowController: NSObject, NSWindowDelegate {
+final class AboutWindowController: NSObject, NSWindowDelegate, NSOpenSavePanelDelegate {
     private enum ManualCheck {
         case idle
         case checking(UUID)
@@ -87,6 +88,7 @@ final class AboutWindowController: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         manualCheck = .idle
+        installer.cancel()
         installer.clearFailure()
         guard let returnToSource else { return }
         self.returnToSource = nil
@@ -145,7 +147,7 @@ final class AboutWindowController: NSObject, NSWindowDelegate {
     }
 
     @objc private func updateButtonPressed() {
-        guard !manualCheck.isChecking, downloadingRelease == nil else { return }
+        guard !manualCheck.isChecking, installer.state.activeRelease == nil else { return }
         let request = UUID()
         manualCheck = .checking(request)
         installer.clearFailure()
@@ -158,9 +160,40 @@ final class AboutWindowController: NSObject, NSWindowDelegate {
     }
 
     @objc private func installUpdate() {
-        guard let release = displayedRelease, installer.install(release) else { return }
+        guard let release = displayedRelease, installer.install(release, chooseDestination: { [weak self] name in
+            await self?.chooseUpdateDestination(named: name)
+        }) else { return }
         manualCheck = .idle
         refreshUpdateControls()
+    }
+
+    private func chooseUpdateDestination(named name: String) async -> URL? {
+        guard let aboutWindow, aboutWindow.isVisible, !Task.isCancelled else { return nil }
+        let panel = NSSavePanel()
+        panel.delegate = self
+        panel.title = localized("Save Update")
+        panel.prompt = localized("Save")
+        panel.allowedContentTypes = [.diskImage]
+        panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        panel.nameFieldStringValue = name
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                guard !Task.isCancelled else { continuation.resume(returning: nil); return }
+                panel.beginSheetModal(for: aboutWindow) { response in
+                    continuation.resume(returning: response == .OK ? panel.url : nil)
+                }
+            }
+        } onCancel: {
+            Task { @MainActor in panel.cancel(nil) }
+        }
+    }
+
+    func panel(_ sender: Any, validate url: URL) throws {
+        guard !FileManager.default.fileExists(atPath: url.path) else {
+            throw CocoaError(.fileWriteFileExists, userInfo: [
+                NSLocalizedDescriptionKey: localized("A file with this name already exists. Choose a different name.")
+            ])
+        }
     }
 
     @objc private func openRelease() {
@@ -168,15 +201,10 @@ final class AboutWindowController: NSObject, NSWindowDelegate {
         openURL(release.url)
     }
 
-    private var downloadingRelease: AvailableRelease? {
-        if case let .downloading(release) = installer.state { return release }
-        return nil
-    }
-
     private func refreshUpdateControls() {
         guard let content else { return }
-        let downloading = downloadingRelease
-        let release = downloading ?? updates.availableRelease
+        let activeRelease = installer.state.activeRelease
+        let release = activeRelease ?? updates.availableRelease
         displayedRelease = release
 
         let releaseTitle = release.map { localizedFormat("%@ is available", $0.tag) }
@@ -189,12 +217,18 @@ final class AboutWindowController: NSObject, NSWindowDelegate {
         content.updateButton.title = localized(manualCheck.isChecking ? "Checking…" : "Check for Updates")
         content.updateButton.keyEquivalent = canInstall || manualCheck.isChecking ? "" : "\r"
         // Keep the initiating button in the key-view loop while its action is in progress.
-        content.updateButton.isEnabled = downloading == nil
+        content.updateButton.isEnabled = activeRelease == nil
         show(manualFeedback, in: content.statusLabel)
 
         content.installButton.isHidden = !canInstall
         content.installButton.isEnabled = canInstall
-        content.installButton.title = localized(downloading == nil ? "Download and Install…" : "Downloading…")
+        let installTitle: String
+        switch installer.state {
+        case .downloading: installTitle = "Downloading…"
+        case .choosingDestination: installTitle = "Saving…"
+        case .idle, .failed: installTitle = "Download Update…"
+        }
+        content.installButton.title = localized(installTitle)
         let feedback = installationFeedback(canInstall: canInstall)
         show(feedback, in: content.installationLabel)
         content.showRelease(release != nil, showingFeedback: feedback != nil)
@@ -217,14 +251,15 @@ final class AboutWindowController: NSObject, NSWindowDelegate {
             switch failure {
             case .verification: message = localizedFormat("Could not verify the update to version %@.", release.tag)
             case .download: message = localizedFormat("Could not download version %@.", release.tag)
-            case .openDiskImage: message = localizedFormat("Could not open the disk image for version %@.", release.tag)
+            case .saveDiskImage:
+                message = localizedFormat("Could not save the disk image for version %@. Try a different file name or folder.",
+                                          release.tag)
             }
             return Feedback(text: message, color: AppStyle.Color.error)
         }
         guard canInstall else { return nil }
         return Feedback(
-            text: localizedFormat("%@ will open the disk image and quit.\nIn Finder, drag the new version to Applications.",
-                                  identity.productName),
+            text: localized("After you save the DMG file, Language Switcher will quit. Open this file in Finder and follow the instructions."),
             color: AppStyle.Color.stateDetailText
         )
     }

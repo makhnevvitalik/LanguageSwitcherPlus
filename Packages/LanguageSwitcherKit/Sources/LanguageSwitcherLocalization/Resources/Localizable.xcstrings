@@ -481,12 +481,12 @@
         }
       }
     },
-    "Download and Install…": {
+    "Download Update…": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Скачать и установить…"
+            "value": "Скачать обновление…"
           }
         }
       }
@@ -1381,12 +1381,22 @@
         }
       }
     },
-    "%@ will open the disk image and quit.\nIn Finder, drag the new version to Applications.": {
+    "After you save the DMG file, Language Switcher will quit. Open this file in Finder and follow the instructions.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ откроет образ и завершит работу.\nВ Finder перетащите новую версию в «Программы»."
+            "value": "После сохранения DMG-файла Language Switcher завершит работу. Откройте этот файл в Finder и следуйте инструкции."
+          }
+        }
+      }
+    },
+    "A file with this name already exists. Choose a different name.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл с таким именем уже существует. Выберите другое имя."
           }
         }
       }
@@ -1551,12 +1561,12 @@
         }
       }
     },
-    "Could not open the disk image for version %@.": {
+    "Could not save the disk image for version %@. Try a different file name or folder.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Не удалось открыть образ версии %@."
+            "value": "Не удалось сохранить образ версии %@. Выберите другое имя файла или папку и повторите попытку."
           }
         }
       }
@@ -2147,6 +2157,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Возобновить…"
+          }
+        }
+      }
+    },
+    "Save Update": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить обновление"
+          }
+        }
+      }
+    },
+    "Saving…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохраняем…"
           }
         }
       }

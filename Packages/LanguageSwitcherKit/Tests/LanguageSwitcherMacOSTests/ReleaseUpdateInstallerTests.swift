@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Vitalik Makhnev
 // SPDX-License-Identifier: MIT AND LicenseRef-Commons-Clause-1.0
 
+import CryptoKit
 import Foundation
 @testable import LanguageSwitcherMacOS
 import XCTest
@@ -9,121 +10,126 @@ import XCTest
 final class ReleaseUpdateInstallerTests: XCTestCase {
     private let release = AvailableRelease(tag: "v1.2.0", url: URL(string: "https://github.com/example/app/releases/tag/v1.2.0")!,
                                            canInstall: true)
+    private let destination = URL(fileURLWithPath: "/Users/example/Downloads/update.dmg")
 
-    func testQuitsOnlyAfterOpeningAndLeavesAcceptedDiskImageForFinder() async throws {
-        let image = try makeDiskImage()
-        defer { image.remove() }
+    func testRevealsAndQuitsOnlyAfterUserChoosesDestinationAndSaveFinishes() async {
+        let destination = self.destination
         var actions: [String] = []
-        let installer = ReleaseUpdateInstaller(prepare: { _ in image }, open: { url in
-            XCTAssertEqual(url, image.url)
-            actions.append("open")
-            return true
+        let installer = ReleaseUpdateInstaller(save: { _, choose in
+            actions.append("verified")
+            let url = await choose("update.dmg")
+            actions.append("saved")
+            return url
+        }, reveal: { url in
+            XCTAssertEqual(url, destination)
+            actions.append("reveal")
         }, quit: { actions.append("quit") })
 
-        XCTAssertTrue(installer.install(release))
-        XCTAssertEqual(installer.state, .downloading(release))
-        XCTAssertFalse(installer.install(release))
-        await waitUntilFinished(installer)
-
-        XCTAssertEqual(actions, ["open", "quit"])
-        XCTAssertTrue(FileManager.default.fileExists(atPath: image.url.path))
-        XCTAssertEqual(installer.state, .idle)
-    }
-
-    func testOpeningFailureRemovesDiskImageAndAllowsRetry() async throws {
-        let image = try makeDiskImage()
-        defer { image.remove() }
-        let installer = ReleaseUpdateInstaller(prepare: { _ in image }, open: { _ in false }, quit: {
-            XCTFail("The app must stay open when the DMG cannot be opened")
+        XCTAssertTrue(installer.install(release) { name in
+            XCTAssertEqual(name, "update.dmg")
+            XCTAssertEqual(installer.state, .choosingDestination(self.release))
+            XCTAssertFalse(installer.install(self.release) { _ in nil })
+            actions.append("chose")
+            return destination
         })
-
-        XCTAssertTrue(installer.install(release))
+        XCTAssertEqual(installer.state, .downloading(release))
+        XCTAssertFalse(installer.install(release) { _ in nil })
         await waitUntilFinished(installer)
 
-        XCTAssertEqual(installer.state, .failed(release, .openDiskImage))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: image.directory.path))
-        installer.clearFailure()
+        XCTAssertEqual(actions, ["verified", "chose", "saved", "reveal", "quit"])
         XCTAssertEqual(installer.state, .idle)
     }
 
-    func testCancellingPreparationRemovesImageWithoutOpeningOrQuitting() async throws {
-        let image = try makeDiskImage()
-        defer { image.remove() }
-        let preparing = expectation(description: "prepare began")
-        var finish: CheckedContinuation<ReleaseUpdateDownload.DiskImage, Never>?
-        let installer = ReleaseUpdateInstaller(prepare: { _ in
+    func testDismissedSavePanelLeavesAppOpenAndAllowsRetry() async {
+        var choices = 0
+        let installer = ReleaseUpdateInstaller(save: { _, choose in await choose("update.dmg") },
+            reveal: { _ in XCTFail("A cancelled save must never reveal the image") },
+            quit: { XCTFail("A cancelled save must never quit the app") })
+
+        for _ in 0..<2 {
+            XCTAssertTrue(installer.install(release) { _ in choices += 1; return nil })
+            await waitUntilFinished(installer)
+            XCTAssertEqual(installer.state, .idle)
+        }
+        XCTAssertEqual(choices, 2)
+    }
+
+    func testCancellationWhileChoosingDestinationPreventsHandoff() async throws {
+        let chooser = expectation(description: "choosing destination")
+        var finish: CheckedContinuation<URL?, Never>?
+        let installer = ReleaseUpdateInstaller(save: { _, choose in await choose("update.dmg") },
+            reveal: { _ in XCTFail("A cancelled update must never reveal the image") },
+            quit: { XCTFail("A cancelled update must never quit the app") })
+
+        XCTAssertTrue(installer.install(release) { _ in
             await withCheckedContinuation { continuation in
                 finish = continuation
-                preparing.fulfill()
+                chooser.fulfill()
             }
-        }, open: { _ in
-            XCTFail("A cancelled update must never open the DMG")
-            return true
-        }, quit: { XCTFail("A cancelled update must never quit the app") })
-
-        XCTAssertTrue(installer.install(release))
-        await fulfillment(of: [preparing], timeout: 1)
+        })
+        await fulfillment(of: [chooser], timeout: 1)
         installer.cancel()
         let continuation = try XCTUnwrap(finish)
-        continuation.resume(returning: image)
+        continuation.resume(returning: destination)
         await waitUntilFinished(installer)
 
         XCTAssertEqual(installer.state, .idle)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: image.directory.path))
     }
 
-    func testVerificationFailureLeavesAppOpen() async {
-        let installer = ReleaseUpdateInstaller(prepare: { _ in
+    func testVerificationFailureDoesNotAskForDestination() async {
+        let installer = ReleaseUpdateInstaller(save: { _, _ in
             throw ReleaseUpdatePackage.VerificationError.invalidManifest
-        }, open: { _ in
-            XCTFail("Unverified updates must never open")
-            return true
-        }, quit: { XCTFail("An update that failed verification must never quit the app") })
+        }, reveal: { _ in XCTFail("Unverified updates must never be shown in Finder") },
+           quit: { XCTFail("An update that failed verification must never quit the app") })
 
-        XCTAssertTrue(installer.install(release))
+        XCTAssertTrue(installer.install(release) { _ in
+            XCTFail("Unverified updates must never ask for a destination")
+            return nil
+        })
         await waitUntilFinished(installer)
         XCTAssertEqual(installer.state, .failed(release, .verification))
     }
 
-    func testCacheCleanupKeepsRecentAndUnownedEntries() throws {
+    func testWriteFailureLeavesAppOpenAndCanBeCleared() async {
+        let installer = ReleaseUpdateInstaller(save: { _, _ in throw ReleaseUpdateDownload.SaveError() },
+            reveal: { _ in XCTFail("A failed save must never reveal the image") },
+            quit: { XCTFail("A failed save must never quit the app") })
+
+        XCTAssertTrue(installer.install(release) { _ in self.destination })
+        await waitUntilFinished(installer)
+        XCTAssertEqual(installer.state, .failed(release, .saveDiskImage))
+        installer.clearFailure()
+        XCTAssertEqual(installer.state, .idle)
+    }
+
+    func testSavingPreservesExistingDestinationAndRemovesAnInvalidCopy() throws {
         let manager = FileManager.default
-        let root = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try manager.createDirectory(at: root, withIntermediateDirectories: false)
-        defer { try? manager.removeItem(at: root) }
-        let expired = root.appendingPathComponent(UUID().uuidString)
-        let recent = root.appendingPathComponent(UUID().uuidString)
-        let unowned = root.appendingPathComponent("other-cache")
-        let alias = root.appendingPathComponent(UUID().uuidString)
-        for directory in [expired, recent, unowned] {
-            try manager.createDirectory(at: directory, withIntermediateDirectories: false)
-        }
-        try manager.createSymbolicLink(at: alias, withDestinationURL: unowned)
-        let creationDate = Date().addingTimeInterval(-8 * 24 * 60 * 60)
-        for directory in [expired, unowned] {
-            try manager.setAttributes([.creationDate: creationDate], ofItemAtPath: directory.path)
-        }
+        let directory = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try manager.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? manager.removeItem(at: directory) }
+        let download = directory.appendingPathComponent("source.dmg")
+        let existing = directory.appendingPathComponent("existing.dmg")
+        let unverifiedCopy = directory.appendingPathComponent("unverified.dmg")
+        let contents = Data("existing".utf8)
+        try contents.write(to: existing)
+        try Data("tampered".utf8).write(to: download)
+        let expectedHash = SHA256.hash(data: contents).map { String(format: "%02x", $0) }.joined()
+        let asset = ReleaseUpdatePackage.Asset(bytes: Int64(contents.count), sha256: expectedHash)
+        let origin = URL(string: "https://github.com/example/app/releases/download/v1.2.0/update.dmg")!
 
-        ReleaseUpdateDownload.removeStaleDownloads(in: root)
-
-        XCTAssertFalse(manager.fileExists(atPath: expired.path))
-        XCTAssertTrue(manager.fileExists(atPath: recent.path))
-        XCTAssertTrue(manager.fileExists(atPath: unowned.path))
-        XCTAssertTrue(manager.fileExists(atPath: alias.path))
+        XCTAssertThrowsError(try ReleaseUpdateDownload.saveVerifiedImage(download, to: existing, source: origin,
+                                                                          agent: "Test", asset: asset))
+        XCTAssertEqual(try Data(contentsOf: existing), contents)
+        XCTAssertThrowsError(try ReleaseUpdateDownload.saveVerifiedImage(download, to: unverifiedCopy, source: origin,
+                                                                          agent: "Test", asset: asset))
+        XCTAssertFalse(manager.fileExists(atPath: unverifiedCopy.path))
     }
 
     private func waitUntilFinished(_ installer: ReleaseUpdateInstaller) async {
         let clock = ContinuousClock()
         let deadline = clock.now + .seconds(1)
-        while installer.state == .downloading(release), clock.now < deadline {
+        while installer.state.activeRelease != nil, clock.now < deadline {
             try? await clock.sleep(for: .milliseconds(5))
         }
-    }
-
-    private func makeDiskImage() throws -> ReleaseUpdateDownload.DiskImage {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
-        let file = directory.appendingPathComponent("update.dmg")
-        try Data("fixture".utf8).write(to: file)
-        return ReleaseUpdateDownload.DiskImage(url: file, directory: directory)
     }
 }

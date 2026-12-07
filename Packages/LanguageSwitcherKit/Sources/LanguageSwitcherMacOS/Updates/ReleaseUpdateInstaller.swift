@@ -7,19 +7,29 @@ import Foundation
 
 @MainActor
 public final class ReleaseUpdateInstaller: ObservableObject {
+    public typealias ChooseDestination = @MainActor (String) async -> URL?
+
     public enum Failure: Equatable {
-        case verification, download, openDiskImage
+        case verification, download, saveDiskImage
     }
 
     public enum State: Equatable {
         case idle
         case downloading(AvailableRelease)
+        case choosingDestination(AvailableRelease)
         case failed(AvailableRelease, Failure)
+
+        public var activeRelease: AvailableRelease? {
+            switch self {
+            case let .downloading(release), let .choosingDestination(release): release
+            case .idle, .failed: nil
+            }
+        }
     }
 
     @Published public private(set) var state: State = .idle
-    private let prepare: (AvailableRelease) async throws -> ReleaseUpdateDownload.DiskImage
-    private let open: (URL) -> Bool
+    private let save: (AvailableRelease, ChooseDestination) async throws -> URL?
+    private let reveal: (URL) -> Void
     private let quit: () -> Void
     private var task: Task<Void, Never>?
 
@@ -29,44 +39,47 @@ public final class ReleaseUpdateInstaller: ObservableObject {
         let download = ReleaseUpdateDownload(repositoryURL: repositoryURL, assetStem: assetStem,
                                              bundleIdentifier: bundleIdentifier, certificateSHA1: certificateSHA1,
                                              certificateSHA256: certificateSHA256, installedBundle: installedBundle)
-        self.init(prepare: download.prepare, open: { NSWorkspace.shared.open($0) }, quit: quit)
+        self.init(save: download.save, reveal: { NSWorkspace.shared.activateFileViewerSelecting([$0]) }, quit: quit)
     }
 
-    init(prepare: @escaping (AvailableRelease) async throws -> ReleaseUpdateDownload.DiskImage,
-         open: @escaping (URL) -> Bool, quit: @escaping () -> Void) {
-        self.prepare = prepare
-        self.open = open
+    init(save: @escaping (AvailableRelease, ChooseDestination) async throws -> URL?,
+         reveal: @escaping (URL) -> Void, quit: @escaping () -> Void) {
+        self.save = save
+        self.reveal = reveal
         self.quit = quit
     }
 
     @discardableResult
-    public func install(_ release: AvailableRelease) -> Bool {
+    public func install(_ release: AvailableRelease, chooseDestination: @escaping ChooseDestination) -> Bool {
         guard release.canInstall, task == nil else { return false }
-        task = Task { [weak self, prepare] in
-            let image: ReleaseUpdateDownload.DiskImage
+        task = Task { [weak self, save] in
+            let destination: URL?
             do {
                 try Task.checkCancellation()
-                image = try await prepare(release)
+                destination = try await save(release) { name in
+                    guard self != nil, !Task.isCancelled else { return nil }
+                    self?.state = .choosingDestination(release)
+                    return await chooseDestination(name)
+                }
             } catch {
                 if Task.isCancelled || error is CancellationError {
                     self?.finish(.idle)
                 } else {
-                    let reason: Failure = error is ReleaseUpdatePackage.VerificationError ? .verification : .download
+                    let reason: Failure
+                    switch error {
+                    case is ReleaseUpdatePackage.VerificationError: reason = .verification
+                    case is ReleaseUpdateDownload.SaveError: reason = .saveDiskImage
+                    default: reason = .download
+                    }
                     self?.finish(.failed(release, reason))
                 }
                 return
             }
-            guard let self, !Task.isCancelled else {
-                image.remove()
+            guard let self, !Task.isCancelled, let destination else {
                 self?.finish(.idle)
                 return
             }
-            guard self.open(image.url) else {
-                image.remove()
-                self.finish(.failed(release, .openDiskImage))
-                return
-            }
-            // Launch Services needs the staged image after this process exits.
+            self.reveal(destination)
             self.finish(.idle)
             self.quit()
         }
