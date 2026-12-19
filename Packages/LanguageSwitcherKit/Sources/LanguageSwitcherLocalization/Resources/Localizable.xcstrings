@@ -1451,16 +1451,6 @@
         }
       }
     },
-    "Choose a valid shortcut before saving.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Перед сохранением задайте допустимое сочетание."
-          }
-        }
-      }
-    },
     "Choose a valid shortcut.": {
       "localizations": {
         "ru": {
@@ -2647,6 +2637,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Верхний регистр"
+          }
+        }
+      }
+    },
+    "Waiting for macOS approval": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ожидает разрешения macOS"
           }
         }
       }

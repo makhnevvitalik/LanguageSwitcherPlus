@@ -17,6 +17,7 @@ public final class CGEventKeyboardMonitor {
     private let maximumModifierTapDuration: TimeInterval
     private let maximumTextShortcutMultiPressInterval: TimeInterval
     private let textShortcuts: [TextAction: TextActionShortcut]
+    private let tracksTypedText: Bool
     private let trackedTextBuffer: TrackedTextBuffer
     private let contextTracker: InputContextTracker
     private let applicationProvider: any FrontmostApplicationProviding
@@ -44,6 +45,7 @@ public final class CGEventKeyboardMonitor {
         maximumModifierTapDuration: TimeInterval,
         maximumTextShortcutMultiPressInterval: TimeInterval,
         textShortcuts: [TextAction: TextActionShortcut],
+        textConversionScope: TextConversionScope,
         trackedTextBuffer: TrackedTextBuffer,
         contextTracker: InputContextTracker,
         onModifierTrigger: @escaping () -> Void,
@@ -59,6 +61,7 @@ public final class CGEventKeyboardMonitor {
             maximumModifierTapDuration: maximumModifierTapDuration,
             maximumTextShortcutMultiPressInterval: maximumTextShortcutMultiPressInterval,
             textShortcuts: textShortcuts,
+            textConversionScope: textConversionScope,
             trackedTextBuffer: trackedTextBuffer,
             contextTracker: contextTracker,
             applicationProvider: FrontmostApplicationProvider(),
@@ -77,6 +80,7 @@ public final class CGEventKeyboardMonitor {
         maximumModifierTapDuration: TimeInterval,
         maximumTextShortcutMultiPressInterval: TimeInterval,
         textShortcuts: [TextAction: TextActionShortcut],
+        textConversionScope: TextConversionScope,
         trackedTextBuffer: TrackedTextBuffer,
         contextTracker: InputContextTracker,
         applicationProvider: any FrontmostApplicationProviding,
@@ -92,6 +96,7 @@ public final class CGEventKeyboardMonitor {
         self.maximumModifierTapDuration = maximumModifierTapDuration
         self.maximumTextShortcutMultiPressInterval = maximumTextShortcutMultiPressInterval
         self.textShortcuts = textShortcuts
+        tracksTypedText = !textShortcuts.isEmpty && textConversionScope != .selectionOnly
         self.trackedTextBuffer = trackedTextBuffer
         self.contextTracker = contextTracker
         self.applicationProvider = applicationProvider
@@ -214,13 +219,15 @@ public final class CGEventKeyboardMonitor {
         if let eventTap {
             CFMachPortInvalidate(eventTap)
         }
-        textSequenceWorkItems.values.forEach { $0.cancel() }
-        textSequenceWorkItems.removeAll()
-        textSequenceTokens.removeAll()
         runLoopSource = nil
         eventTap = nil
         isFiltering = false
         accessibilityAtStart = nil
+        resetInputState()
+    }
+
+    private func resetInputState() {
+        cancelTextShortcutTimeouts()
         interceptedKeys.removeAll()
         modifierTrackers = Self.makeTrackers(
             shortcuts: modifierShortcuts,
@@ -307,7 +314,7 @@ public final class CGEventKeyboardMonitor {
                 || type == .rightMouseDown || type == .otherMouseDown {
                 contextTracker.recordInteraction()
             }
-            if type != .keyUp {
+            if tracksTypedText && type != .keyUp {
                 updateTypingSession(type: type, event: input)
             }
         }
@@ -478,18 +485,8 @@ public final class CGEventKeyboardMonitor {
     }
 
     private func recoverDisabledTap() {
-        interceptedKeys.removeAll()
-        modifierTrackers = Self.makeTrackers(
-            shortcuts: modifierShortcuts,
-            maximumTapDuration: maximumModifierTapDuration
-        )
-        textGestureRecognizer = TextShortcutGestureRecognizer(
-            shortcuts: textShortcuts,
-            maximumInterval: maximumTextShortcutMultiPressInterval
-        )
-        cancelTextShortcutTimeouts()
+        resetInputState()
         contextTracker.recordInteraction()
-        trackedTextBuffer.invalidate()
         log("buffer.invalidated reason=tapRecovery")
         let accessibilityChanged = accessibilityAtStart.map { $0 != accessibilityPermission.isAllowed } ?? false
         if !accessibilityChanged, let eventTap, inputMonitoringPermission.isAllowed {
@@ -515,7 +512,6 @@ public final class CGEventKeyboardMonitor {
             queue: .main
         ) { [weak self] _ in
             guard let self else { return }
-            self.contextTracker.recordInteraction()
             self.trackedTextBuffer.invalidate()
             if let accessibilityAtStart = self.accessibilityAtStart,
                accessibilityAtStart != self.accessibilityPermission.isAllowed {

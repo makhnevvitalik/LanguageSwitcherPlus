@@ -187,6 +187,37 @@ final class TrackedTextEventEditorTests: XCTestCase {
         XCTAssertTrue(fixture.eventReplacer.calls.isEmpty)
     }
 
+    func testInteractionBeforeQueuedReplacementCancelsWithoutDeletingOrCommitting() {
+        let fixture = Fixture(text: "abc")
+        var pending: [() -> Void] = []
+        let sender = CGEventTextReplacer(
+            contextTracker: fixture.contextTracker,
+            frontmostPID: { 1 },
+            post: { _, _ in XCTFail("The original context is no longer current") },
+            schedule: { pending.append($0) }
+        )
+        let editor = TrackedTextEventEditor(
+            permission: fixture.permission,
+            buffer: fixture.buffer,
+            contextTracker: fixture.contextTracker,
+            applicationProvider: fixture.applicationProvider,
+            eventReplacer: sender
+        )
+        var result: TextReplacementResult?
+        XCTAssertTrue(editor.replaceTrackedText(
+            scope: .typedText,
+            transform: { TextTransformation(text: $0.uppercased()) },
+            completion: { result = $0 }
+        ))
+        XCTAssertNil(result)
+        fixture.contextTracker.recordInteraction()
+        pending.forEach { $0() }
+
+        XCTAssertEqual(result, .contextChanged)
+        XCTAssertNil(fixture.buffer.snapshot(for: "editor"))
+        XCTAssertFalse(editor.isBusy)
+    }
+
     func testSenderFailureDoesNotCommitBuffer() {
         let fixture = Fixture(text: "text")
         fixture.eventReplacer.result = false

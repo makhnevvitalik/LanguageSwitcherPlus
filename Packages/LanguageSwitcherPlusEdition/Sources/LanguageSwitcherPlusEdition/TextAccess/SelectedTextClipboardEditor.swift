@@ -68,7 +68,7 @@ public final class SelectedTextClipboardEditor: SelectedTextReplacing {
             applicationProvider: FrontmostApplicationProvider(),
             scheduler: ClipboardOperationScheduler(),
             interactionMonitor: ClipboardOperationInteractionMonitor(),
-            eventReplacer: CGEventTextReplacer(),
+            eventReplacer: CGEventTextReplacer(contextTracker: contextTracker),
             diagnostics: diagnostics
         )
     }
@@ -275,7 +275,7 @@ public final class SelectedTextClipboardEditor: SelectedTextReplacing {
                       self.activeOperation === operation else { return }
                 guard succeeded else {
                     self.record("event.write.failed", operation: operation)
-                    self.finish(operation, result: .failed)
+                    self.finish(operation, result: self.isInputContextCurrent(operation) ? .failed : .contextChanged)
                     return
                 }
                 self.record("event.write.completed", operation: operation)

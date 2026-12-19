@@ -145,9 +145,9 @@ public final class PerformTextAction {
             return
         }
 
-        inputSourceActivator.activateInputSource(id: targetID) { [weak self] activation in
+        inputSourceActivator.activateInputSource(id: targetID) { [weak self] succeeded in
             self?.complete(
-                activation.succeeded ? .replaced : .failed,
+                succeeded ? .replaced : .failed,
                 completion: completion
             )
         }
@@ -168,18 +168,11 @@ public final class PerformTextAction {
                 .flatMap(\.localeIdentifier)
                 .map(Locale.init(identifier:))
                 ?? fallbackLocale
-            return TextOperation(
-                transform: { text in
-                    TextTransformation(
-                        text: TextCaseTransformer.transform(
-                            text,
-                            action: caseAction,
-                            locale: locale
-                        ),
-                        targetInputSourceID: nil
-                    )
-                }
-            )
+            return TextOperation { text in
+                let transformed = TextCaseTransformer.transform(text, action: caseAction, locale: locale)
+                guard !transformed.unicodeScalars.elementsEqual(text.unicodeScalars) else { return nil }
+                return TextTransformation(text: transformed)
+            }
 
         case .convertToNextLayout:
             let sources = convertibleInputSources()

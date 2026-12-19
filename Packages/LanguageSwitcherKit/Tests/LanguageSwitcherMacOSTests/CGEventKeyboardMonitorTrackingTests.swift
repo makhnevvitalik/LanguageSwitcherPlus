@@ -7,10 +7,47 @@ import LanguageSwitcherDomain
 import XCTest
 
 final class CGEventKeyboardMonitorTrackingTests: XCTestCase {
+    func testSwitchingAloneTracksInteractionWithoutKeepingTypedText() throws {
+        let context = InputContextTracker()
+        let (monitor, buffer) = makeMonitor(
+            modifiers: [.command], shortcuts: [:], contextTracker: context
+        )
+        let generation = context.generation
+        try type("example", into: monitor)
+        XCTAssertFalse(context.isCurrent(generation))
+        XCTAssertNil(buffer.snapshot(for: "editor"))
+    }
+
+    func testSelectionOnlyRecognizesShortcutWithoutKeepingTypedText() throws {
+        let chord = TextShortcutChord(modifiers: .control, key: .alphanumeric(.init(rawValue: "K")!))
+        var activations = 0
+        let (monitor, buffer) = makeMonitor(
+            shortcuts: [.convertToNextLayout: .once(chord)],
+            scope: .selectionOnly,
+            diagnostics: { if $0.hasPrefix("shortcut.activated") { activations += 1 } }
+        )
+        try type("example", into: monitor)
+        XCTAssertNil(buffer.snapshot(for: "editor"))
+        try sendKey(keyCode: 40, characters: "k", flags: .control, intercept: true, to: monitor)
+        try sendKey(keyCode: 40, characters: "k", type: .keyUp, intercept: true, to: monitor)
+        XCTAssertEqual(activations, 1)
+    }
+
+    func testStoppingMonitorClearsTypedTextInBothTrackingModes() throws {
+        for scope in [TextConversionScope.lastWord, .typedText] {
+            let (monitor, buffer) = makeMonitor(scope: scope)
+            try type("example", into: monitor)
+            XCTAssertEqual(buffer.snapshot(for: "editor")?.text, "example")
+            monitor.stop()
+            XCTAssertNil(buffer.snapshot(for: "editor"))
+        }
+    }
+
     func testStartUsesTheConfiguredInputMonitoringPermission() {
         let monitor = CGEventKeyboardMonitor(
             modifierShortcuts: [], maximumModifierTapDuration: 0.2,
             maximumTextShortcutMultiPressInterval: 0.3, textShortcuts: [:],
+            textConversionScope: .lastWord,
             trackedTextBuffer: TrackedTextBuffer(), contextTracker: InputContextTracker(),
             applicationProvider: TrackingApplicationProvider(), onModifierTrigger: {}, onTextAction: { _ in },
             onUnavailable: {}, inputMonitoringPermission: DeniedInputMonitoringPermission()
@@ -168,16 +205,21 @@ final class CGEventKeyboardMonitorTrackingTests: XCTestCase {
     }
 
     private func makeMonitor(
-        shortcuts: [TextAction: TextActionShortcut] = [:],
+        modifiers: [ModifierShortcut] = [],
+        shortcuts: [TextAction: TextActionShortcut] = [
+            .convertToNextLayout: .once(TextShortcutChord(modifiers: [.control, .shift], functionKey: nil))
+        ],
+        scope: TextConversionScope = .lastWord,
         contextTracker: InputContextTracker = InputContextTracker(),
         diagnostics: ((String) -> Void)? = nil
     ) -> (CGEventKeyboardMonitor, TrackedTextBuffer) {
         let buffer = TrackedTextBuffer()
         let monitor = CGEventKeyboardMonitor(
-            modifierShortcuts: [],
+            modifierShortcuts: modifiers,
             maximumModifierTapDuration: 0.2,
             maximumTextShortcutMultiPressInterval: 0.3,
             textShortcuts: shortcuts,
+            textConversionScope: scope,
             trackedTextBuffer: buffer,
             contextTracker: contextTracker,
             applicationProvider: TrackingApplicationProvider(),

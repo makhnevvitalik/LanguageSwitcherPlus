@@ -2,26 +2,19 @@
 // SPDX-License-Identifier: MIT AND LicenseRef-Commons-Clause-1.0
 
 public struct TrackedTextReplacementSlice: Equatable, Sendable {
-    public let untouchedPrefix: String
     public let textToTransform: String
     public let trailingText: String
 
     public init(
-        untouchedPrefix: String,
         textToTransform: String,
         trailingText: String
     ) {
-        self.untouchedPrefix = untouchedPrefix
         self.textToTransform = textToTransform
         self.trailingText = trailingText
     }
 
     public var deletedCharacterCount: Int {
         textToTransform.count + trailingText.count
-    }
-
-    public func complete(with transformedText: String) -> String {
-        untouchedPrefix + transformedText + trailingText
     }
 }
 
@@ -35,7 +28,6 @@ public enum TrackedTextScopeResolver {
         switch scope {
         case .typedText:
             return TrackedTextReplacementSlice(
-                untouchedPrefix: "",
                 textToTransform: text,
                 trailingText: ""
             )
@@ -67,7 +59,6 @@ public enum TrackedTextScopeResolver {
         }
 
         return TrackedTextReplacementSlice(
-            untouchedPrefix: String(text[..<wordStart]),
             textToTransform: String(text[wordStart..<contentEnd]),
             trailingText: String(text[contentEnd...])
         )

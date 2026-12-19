@@ -39,8 +39,8 @@ public final class SwitchToNextInputSource {
             return
         }
 
-        activator.activateInputSource(id: nextSource.id) { result in
-            completion(result.succeeded ? .switched(nextSource) : .failed)
+        activator.activateInputSource(id: nextSource.id) { succeeded in
+            completion(succeeded ? .switched(nextSource) : .failed)
         }
     }
 }

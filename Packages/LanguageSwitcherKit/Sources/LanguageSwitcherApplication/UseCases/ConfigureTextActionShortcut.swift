@@ -17,10 +17,7 @@ public enum TextShortcutConflict: Equatable, Sendable {
 
 public enum ConfigureTextActionShortcutResult: Equatable, Sendable {
     case updated
-    case conflict(TextAction)
-    case conflictWithReservedShortcut
-    case requiresConflictReview(TextShortcutConflict?)
-    case invalid
+    case requiresReview(TextActionShortcutValidationResult)
 }
 
 public enum TextActionShortcutValidationResult: Equatable, Sendable {
@@ -53,25 +50,18 @@ public final class ConfigureTextActionShortcut {
             store.setShortcut(nil, for: action)
             return .updated
         }
-        let conflict: TextShortcutConflict?
-        switch validateShortcut(
+        let validation = validateShortcut(
             shortcut,
             for: action,
             reservedShortcuts: reservedShortcuts
-        ) {
-        case .valid:
-            conflict = nil
-        case let .externalConflict(current):
-            conflict = current
-        case let .conflict(action):
-            return .conflict(action)
-        case .conflictWithReservedShortcut:
-            return .conflictWithReservedShortcut
-        case .invalid:
-            return .invalid
-        }
-        guard conflict != .system, conflict == reviewedConflict else {
-            return .requiresConflictReview(conflict)
+        )
+        switch validation {
+        case .valid where reviewedConflict == nil:
+            break
+        case let .externalConflict(current) where current != .system && current == reviewedConflict:
+            break
+        default:
+            return .requiresReview(validation)
         }
         store.setShortcut(shortcut, for: action)
         return .updated

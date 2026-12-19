@@ -53,7 +53,7 @@ public final class VerifiedInputSourceActivator: InputSourceActivating {
 
     public func activateInputSource(
         id: String,
-        completion: @escaping (InputSourceActivationResult) -> Void
+        completion: @escaping (Bool) -> Void
     ) {
         if Thread.isMainThread {
             beginActivation(id: id, completion: completion)
@@ -66,7 +66,7 @@ public final class VerifiedInputSourceActivator: InputSourceActivating {
 
     private func beginActivation(
         id: String,
-        completion: @escaping (InputSourceActivationResult) -> Void
+        completion: @escaping (Bool) -> Void
     ) {
         let sourceID = repository.currentInputSourceID()
         let requestAccepted = repository.selectInputSource(id: id)
@@ -93,7 +93,7 @@ public final class VerifiedInputSourceActivator: InputSourceActivating {
         sourceID: String?,
         targetID: String,
         deadline: TimeInterval,
-        completion: @escaping (InputSourceActivationResult) -> Void
+        completion: @escaping (Bool) -> Void
     ) {
         let activeID = repository.currentInputSourceID()
         if activeID == targetID {
@@ -132,7 +132,7 @@ public final class VerifiedInputSourceActivator: InputSourceActivating {
         targetID: String,
         activeID: String?,
         succeeded: Bool,
-        completion: (InputSourceActivationResult) -> Void
+        completion: (Bool) -> Void
     ) {
         diagnostics?(
             "sourceInputSourceID=\(sourceID ?? "none") "
@@ -140,12 +140,6 @@ public final class VerifiedInputSourceActivator: InputSourceActivating {
                 + "activeInputSourceIDAfterSelection=\(activeID ?? "none") "
                 + "selectionSucceeded=\(succeeded)"
         )
-        completion(
-            InputSourceActivationResult(
-                requestedInputSourceID: targetID,
-                activeInputSourceID: activeID,
-                succeeded: succeeded
-            )
-        )
+        completion(succeeded)
     }
 }

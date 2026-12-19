@@ -24,7 +24,7 @@ public final class TrackedTextEventEditor: TrackedTextReplacing {
             buffer: buffer,
             contextTracker: contextTracker,
             applicationProvider: FrontmostApplicationProvider(),
-            eventReplacer: CGEventTextReplacer(),
+            eventReplacer: CGEventTextReplacer(contextTracker: contextTracker),
             diagnostics: diagnostics
         )
     }
@@ -152,6 +152,12 @@ public final class TrackedTextEventEditor: TrackedTextReplacing {
         ) { [weak self] succeeded in
             guard let self else { return }
             guard succeeded else {
+                if !self.contextTracker.isCurrent(contextGeneration)
+                    || self.applicationProvider.applicationID != applicationID {
+                    if self.buffer.isCurrent(snapshot) { self.buffer.invalidate() }
+                    completion(.contextChanged)
+                    return
+                }
                 self.record("replace.send.failed")
                 completion(.failed)
                 return

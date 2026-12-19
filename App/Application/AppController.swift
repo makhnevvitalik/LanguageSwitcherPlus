@@ -33,7 +33,6 @@ final class AppController {
     var onInputMonitoringUnavailable: (() -> Void)?
     var onInputMonitoringStateChanged: (() -> Void)?
     var onAccessibilityUnavailable: (() -> Void)?
-    var onTextActionResult: ((PerformTextActionResult) -> Void)?
 
     init(
         inputSourceRepository: TISInputSourceRepository,
@@ -273,23 +272,19 @@ final class AppController {
             : []
     }
 
-    func performTextAction(_ action: TextAction) {
-        guard accessibilityPermission.isAllowed else {
-            onAccessibilityUnavailable?()
-            return
-        }
-        performTextActionUseCase.execute(action) { [weak self] result in
-            self?.onTextActionResult?(result)
-        }
+    func performMenuTextAction(_ action: TextAction) {
+        performTextAction(action, scope: .selectionOnly)
     }
 
-    func performMenuTextAction(_ action: TextAction) {
+    private func performTextAction(_ action: TextAction, scope: TextConversionScope? = nil) {
         guard accessibilityPermission.isAllowed else {
             onAccessibilityUnavailable?()
             return
         }
-        performTextActionUseCase.execute(action, scope: .selectionOnly) { [weak self] result in
-            self?.onTextActionResult?(result)
+        performTextActionUseCase.execute(action, scope: scope) { result in
+#if INTERNAL_BUILD
+            TextActionDebugJournal.recordResult(String(describing: result))
+#endif
         }
     }
 
@@ -313,6 +308,7 @@ final class AppController {
             maximumTextShortcutMultiPressInterval:
                 textShortcutTimingPreferences.maximumMultiPressInterval,
             textShortcuts: textShortcuts,
+            textConversionScope: textConversionScope,
             trackedTextBuffer: trackedTextBuffer,
             contextTracker: inputContextTracker,
             onModifierTrigger: { [weak self] in

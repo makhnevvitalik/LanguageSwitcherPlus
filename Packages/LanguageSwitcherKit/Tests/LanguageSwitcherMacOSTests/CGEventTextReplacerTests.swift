@@ -7,6 +7,41 @@ import LanguageSwitcherDomain
 import XCTest
 
 final class CGEventTextReplacerTests: XCTestCase {
+    func testProcessChangeBeforeFirstPairCancelsAllQueuedDeletions() {
+        var pid: pid_t = 1
+        var queue: [() -> Void] = []
+        var results: [Bool] = []
+        let replacer = CGEventTextReplacer(
+            contextTracker: InputContextTracker(), frontmostPID: { pid },
+            post: { _, _ in XCTFail("No input may be sent to a different process") },
+            schedule: { queue.append($0) }
+        )
+        XCTAssertTrue(replacer.replaceSuffix(deleting: 3, with: []) { results.append($0) })
+        pid = 2
+        runAll(&queue)
+        XCTAssertEqual(results, [false])
+        XCTAssertFalse(replacer.isBusy)
+    }
+
+    func testInteractionDuringSelectionFinishesCurrentKeyPairAndCancelsTheRest() {
+        let context = InputContextTracker()
+        var posted: [CGEventType] = []
+        var results: [Bool] = []
+        let replacer = CGEventTextReplacer(
+            contextTracker: context, frontmostPID: { 1 },
+            post: { _, event in
+                posted.append(event.type)
+                if posted.count == 1 { context.recordInteraction() }
+            },
+            schedule: { $0() }
+        )
+        XCTAssertTrue(replacer.replaceSelection(with: "abc") { results.append($0) })
+        XCTAssertEqual(posted, [.keyDown, .keyUp])
+        XCTAssertEqual(results, [false])
+        XCTAssertTrue(replacer.replaceSelection(with: "d") { results.append($0) })
+        XCTAssertEqual(results, [false, true])
+    }
+
     func testCommitsInputCompositionBeforeReplacingTrackedSuffix() {
         var postedEvents: [CGEvent] = []
         let replacer = immediateReplacer { postedEvents.append($0) }
@@ -30,6 +65,7 @@ final class CGEventTextReplacerTests: XCTestCase {
         var immediate: [() -> Void] = []
         var result: Bool?
         let replacer = CGEventTextReplacer(
+            contextTracker: InputContextTracker(), frontmostPID: { 1 },
             post: { _, event in postedEvents.append(event) },
             schedule: { immediate.append($0) }
         )
@@ -170,6 +206,7 @@ final class CGEventTextReplacerTests: XCTestCase {
         post: @escaping (CGEvent) -> Void
     ) -> CGEventTextReplacer {
         CGEventTextReplacer(
+            contextTracker: InputContextTracker(), frontmostPID: { 1 },
             post: { _, event in post(event) },
             schedule: { $0() }
         )

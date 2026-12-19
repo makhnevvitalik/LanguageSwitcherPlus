@@ -7,6 +7,33 @@ import LanguageSwitcherDomain
 import XCTest
 
 final class PerformTextActionTests: XCTestCase {
+    func testUnchangedCaseSkipsTrackedReplacementAndSelectionFallback() {
+        for scope in [TextConversionScope.typedText, .lastWord] {
+            let selected = SelectedTextReplacerMock(text: "other")
+            let tracked = TrackedTextReplacerMock(text: "ABC")
+            let useCase = makeUseCase(selected: selected, tracked: tracked)
+            var result: PerformTextActionResult?
+
+            useCase.execute(.changeCase(.uppercase), scope: scope) { result = $0 }
+
+            XCTAssertEqual(result, .unchanged)
+            XCTAssertNil(tracked.replacement)
+            XCTAssertEqual(selected.callCount, 0)
+            XCTAssertFalse(useCase.isBusy)
+        }
+    }
+
+    func testUnchangedCasePreservesSelectedText() {
+        let selected = SelectedTextReplacerMock(text: "пример 123")
+        let useCase = makeUseCase(selected: selected)
+        var result: PerformTextActionResult?
+
+        useCase.execute(.changeCase(.lowercase), scope: .selectionOnly) { result = $0 }
+
+        XCTAssertEqual(result, .unchanged)
+        XCTAssertNil(selected.replacement)
+    }
+
     func testTrackedTextHasPriorityForTypedText() {
         let selected = SelectedTextReplacerMock(text: "selected")
         let tracked = TrackedTextReplacerMock(text: "typed")
@@ -431,31 +458,23 @@ private final class InputSourceActivatorMock: InputSourceActivating {
     var requestedIDs: [String] = []
     var succeeds = true
     var deferCompletion = false
-    private var pending: ((InputSourceActivationResult) -> Void)?
+    private var pending: ((Bool) -> Void)?
 
     func activateInputSource(
         id: String,
-        completion: @escaping (InputSourceActivationResult) -> Void
+        completion: @escaping (Bool) -> Void
     ) {
         requestedIDs.append(id)
         if deferCompletion {
             pending = completion
         } else {
-            completion(result(id: id, succeeded: succeeds))
+            completion(succeeds)
         }
     }
 
     func complete(succeeded: Bool) {
-        guard let completion = pending, let id = requestedIDs.last else { return }
+        guard let completion = pending else { return }
         pending = nil
-        completion(result(id: id, succeeded: succeeded))
-    }
-
-    private func result(id: String, succeeded: Bool) -> InputSourceActivationResult {
-        InputSourceActivationResult(
-            requestedInputSourceID: id,
-            activeInputSourceID: succeeded ? id : "en",
-            succeeded: succeeded
-        )
+        completion(succeeded)
     }
 }

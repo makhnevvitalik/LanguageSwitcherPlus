@@ -6,8 +6,6 @@ import LanguageSwitcherEdition
 
 public enum PlusEdition {
     public static let identity = AppIdentity(
-        brandName: "Language Switcher",
-        editionName: "Plus",
         productName: "Language Switcher Plus",
         repositoryURL: URL(
             string: "https://github.com/makhnevvitalik/LanguageSwitcherPlus"

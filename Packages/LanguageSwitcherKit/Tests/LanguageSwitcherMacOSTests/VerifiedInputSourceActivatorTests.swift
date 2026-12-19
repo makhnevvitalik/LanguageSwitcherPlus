@@ -16,7 +16,7 @@ final class VerifiedInputSourceActivatorTests: XCTestCase {
             retryInterval: 0.02,
             timeout: 0.10
         )
-        var result: InputSourceActivationResult?
+        var result: Bool?
 
         activator.activateInputSource(id: "ru") { result = $0 }
         XCTAssertNil(result)
@@ -24,14 +24,7 @@ final class VerifiedInputSourceActivatorTests: XCTestCase {
         repository.currentID = "ru"
         scheduler.runNext()
 
-        XCTAssertEqual(
-            result,
-            InputSourceActivationResult(
-                requestedInputSourceID: "ru",
-                activeInputSourceID: "ru",
-                succeeded: true
-            )
-        )
+        XCTAssertEqual(result, true)
     }
 
     func testReportsFailureWhenSelectionRequestIsRejected() {
@@ -43,12 +36,12 @@ final class VerifiedInputSourceActivatorTests: XCTestCase {
             retryInterval: 0.02,
             timeout: 0.10
         )
-        var result: InputSourceActivationResult?
+        var result: Bool?
 
         activator.activateInputSource(id: "ru") { result = $0 }
 
-        XCTAssertEqual(result?.activeInputSourceID, "en")
-        XCTAssertEqual(result?.succeeded, false)
+        XCTAssertEqual(repository.currentID, "en")
+        XCTAssertEqual(result, false)
     }
 
     func testReportsFailureAfterTimeoutWithoutBlocking() {
@@ -60,15 +53,15 @@ final class VerifiedInputSourceActivatorTests: XCTestCase {
             retryInterval: 0.02,
             timeout: 0.05
         )
-        var result: InputSourceActivationResult?
+        var result: Bool?
 
         activator.activateInputSource(id: "ru") { result = $0 }
         XCTAssertNil(result)
 
         scheduler.runUntilIdle()
 
-        XCTAssertEqual(result?.activeInputSourceID, "en")
-        XCTAssertEqual(result?.succeeded, false)
+        XCTAssertEqual(repository.currentID, "en")
+        XCTAssertEqual(result, false)
         XCTAssertLessThanOrEqual(scheduler.maximumScheduledDelay, 0.02)
     }
 

@@ -164,32 +164,23 @@ private final class InputSourceActivatorFake: InputSourceActivating {
     var requestedIDs: [String] = []
     var succeeds = true
     var defersCompletion = false
-    private var pendingCompletion: ((InputSourceActivationResult) -> Void)?
+    private var pendingCompletion: ((Bool) -> Void)?
 
     func activateInputSource(
         id: String,
-        completion: @escaping (InputSourceActivationResult) -> Void
+        completion: @escaping (Bool) -> Void
     ) {
         requestedIDs.append(id)
         if defersCompletion {
             pendingCompletion = completion
         } else {
-            completion(result(for: id))
+            completion(succeeds)
         }
     }
 
     func complete() {
-        guard let id = requestedIDs.last else { return }
         let completion = pendingCompletion
         pendingCompletion = nil
-        completion?(result(for: id))
-    }
-
-    private func result(for id: String) -> InputSourceActivationResult {
-        InputSourceActivationResult(
-            requestedInputSourceID: id,
-            activeInputSourceID: succeeds ? id : "english",
-            succeeded: succeeds
-        )
+        completion?(succeeds)
     }
 }

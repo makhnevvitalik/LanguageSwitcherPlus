@@ -87,7 +87,7 @@ final class ConfigureTextActionShortcutTests: XCTestCase {
 
         XCTAssertEqual(
             useCase.setShortcut(shortcut, for: .changeCase(.lowercase)),
-            .conflict(.changeCase(.uppercase))
+            .requiresReview(.conflict(.changeCase(.uppercase)))
         )
     }
 
@@ -102,8 +102,9 @@ final class ConfigureTextActionShortcutTests: XCTestCase {
         let useCase = ConfigureTextActionShortcut(store: store, checkConflict: { _ in .system })
 
         XCTAssertEqual(useCase.validateShortcut(proposed, for: action), .externalConflict(.system))
-        XCTAssertEqual(useCase.setShortcut(proposed, for: action), .requiresConflictReview(.system))
-        XCTAssertEqual(useCase.setShortcut(proposed, for: action, reviewedConflict: .system), .requiresConflictReview(.system))
+        let blocked = ConfigureTextActionShortcutResult.requiresReview(.externalConflict(.system))
+        XCTAssertEqual(useCase.setShortcut(proposed, for: action), blocked)
+        XCTAssertEqual(useCase.setShortcut(proposed, for: action, reviewedConflict: .system), blocked)
         XCTAssertEqual(store.shortcut(for: action), original)
         XCTAssertEqual(useCase.setShortcut(nil, for: action), .updated)
         XCTAssertNil(store.shortcut(for: action))
@@ -120,12 +121,13 @@ final class ConfigureTextActionShortcutTests: XCTestCase {
         var conflict: TextShortcutConflict? = originalWarning
         let useCase = ConfigureTextActionShortcut(store: store, checkConflict: { _ in conflict })
 
-        XCTAssertEqual(useCase.setShortcut(proposed, for: action), .requiresConflictReview(originalWarning))
+        XCTAssertEqual(useCase.setShortcut(proposed, for: action), .requiresReview(.externalConflict(originalWarning)))
         conflict = nil
-        XCTAssertEqual(useCase.setShortcut(proposed, for: action, reviewedConflict: originalWarning), .requiresConflictReview(nil))
+        XCTAssertEqual(useCase.setShortcut(proposed, for: action, reviewedConflict: originalWarning),
+                       .requiresReview(.valid))
         conflict = currentWarning
         XCTAssertEqual(useCase.setShortcut(proposed, for: action, reviewedConflict: originalWarning),
-                       .requiresConflictReview(currentWarning))
+                       .requiresReview(.externalConflict(currentWarning)))
         XCTAssertNil(store.shortcut(for: action))
         XCTAssertEqual(useCase.setShortcut(proposed, for: action, reviewedConflict: currentWarning), .updated)
         XCTAssertEqual(store.shortcut(for: action), proposed)
@@ -175,7 +177,7 @@ final class ConfigureTextActionShortcutTests: XCTestCase {
                 ),
                 for: .convertToNextLayout
             ),
-            .invalid
+            .requiresReview(.invalid)
         )
     }
 
@@ -190,7 +192,7 @@ final class ConfigureTextActionShortcutTests: XCTestCase {
                 for: .changeCase(.uppercase),
                 reservedShortcuts: [.once(commandChord)]
             ),
-            .conflictWithReservedShortcut
+            .requiresReview(.conflictWithReservedShortcut)
         )
     }
 

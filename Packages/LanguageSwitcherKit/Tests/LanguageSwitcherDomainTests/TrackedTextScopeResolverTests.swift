@@ -9,7 +9,6 @@ final class TrackedTextScopeResolverTests: XCTestCase {
         XCTAssertEqual(
             TrackedTextScopeResolver.resolve(text: "hello ghbdtn", scope: .typedText),
             TrackedTextReplacementSlice(
-                untouchedPrefix: "",
                 textToTransform: "hello ghbdtn",
                 trailingText: ""
             )
@@ -20,7 +19,6 @@ final class TrackedTextScopeResolverTests: XCTestCase {
         XCTAssertEqual(
             TrackedTextScopeResolver.resolve(text: "hello ghbdtn./  ", scope: .lastWord),
             TrackedTextReplacementSlice(
-                untouchedPrefix: "hello ",
                 textToTransform: "ghbdtn./",
                 trailingText: "  "
             )
@@ -31,7 +29,6 @@ final class TrackedTextScopeResolverTests: XCTestCase {
         XCTAssertEqual(
             TrackedTextScopeResolver.resolve(text: "first\tsecond", scope: .lastWord),
             TrackedTextReplacementSlice(
-                untouchedPrefix: "first\t",
                 textToTransform: "second",
                 trailingText: ""
             )
@@ -48,12 +45,10 @@ final class TrackedTextScopeResolverTests: XCTestCase {
 
     func testReplacementSliceCountsExtendedGraphemeClusters() {
         let slice = TrackedTextReplacementSlice(
-            untouchedPrefix: "",
             textToTransform: "👨‍👩‍👧é",
             trailingText: " "
         )
 
         XCTAssertEqual(slice.deletedCharacterCount, 3)
-        XCTAssertEqual(slice.complete(with: "ok"), "ok ")
     }
 }

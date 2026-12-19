@@ -366,7 +366,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             languageMenu.addItem(item)
         }
         languageItem.submenu = languageMenu
-        loginItem.title = localized("Open at Login")
+        currentState().updateLoginItem(loginItem)
         loginItem.action = #selector(toggleLaunchAtLogin)
         menuBarItem.title = localized("Show in Menu Bar")
         menuBarItem.action = #selector(toggleShowInMenuBar)
@@ -428,7 +428,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     func menuWillOpen(_ menu: NSMenu) {
         let state = currentState()
-        loginItem.state = state.isLaunchAtLoginEnabled ? .on : .off
+        state.updateLoginItem(loginItem)
         menuBarItem.state = userDefaults.bool(forKey: Self.hideStatusBarIconKey) ? .off : .on
         for item in languageMenu.items {
             item.state = item.representedObject as? String == currentLanguage().rawValue ? .on : .off
@@ -545,7 +545,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     }
 
     @objc private func toggleLaunchAtLogin() {
-        onLaunchAtLoginChange(!currentState().isLaunchAtLoginEnabled)
+        onLaunchAtLoginChange(!currentState().launchAtLogin.isRequested)
     }
 
     @objc private func toggleShowInMenuBar() {

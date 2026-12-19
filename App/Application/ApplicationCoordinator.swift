@@ -8,7 +8,6 @@ import LanguageSwitcherDomain
 import LanguageSwitcherEdition
 import LanguageSwitcherLocalization
 import LanguageSwitcherMacOS
-import ServiceManagement
 
 @MainActor
 final class ApplicationCoordinator: NSObject {
@@ -72,11 +71,6 @@ final class ApplicationCoordinator: NSObject {
         appController.onAccessibilityUnavailable = { [weak self] in
             self?.showAccessibilityRecovery()
         }
-#if INTERNAL_BUILD
-        appController.onTextActionResult = { result in
-            TextActionDebugJournal.recordResult(String(describing: result))
-        }
-#endif
 
         validateFunctionGlobeSetting()
         startKeyboardMonitoringIfNeeded()
@@ -105,7 +99,7 @@ final class ApplicationCoordinator: NSObject {
         }
         startKeyboardMonitoringIfNeeded()
         if appController.isAccessibilityAllowed { warnings.dismiss(.accessibility) }
-        if SMAppService.mainApp.status != .requiresApproval { warnings.dismiss(.launchAtLoginApproval) }
+        if LaunchAtLogin.state != .awaitingApproval { warnings.dismiss(.launchAtLoginApproval) }
         continuePendingTextShortcutPermissionSetup()
     }
 
@@ -127,7 +121,8 @@ final class ApplicationCoordinator: NSObject {
                 appController?.validateTextShortcut(shortcut, for: action) ?? .invalid
             },
             setShortcut: { [weak appController] shortcut, action, reviewedConflict in
-                appController?.setTextShortcut(shortcut, for: action, reviewedConflict: reviewedConflict) ?? .invalid
+                appController?.setTextShortcut(shortcut, for: action, reviewedConflict: reviewedConflict)
+                    ?? .requiresReview(.invalid)
             },
             onRecordingChanged: { [weak self] isRecording in
                 guard let self else { return }
@@ -232,7 +227,7 @@ final class ApplicationCoordinator: NSObject {
             currentState: { [weak self] in
                 StatusMenuState(
                     monitoringWarning: self?.keyboardMonitoringWarning,
-                    isLaunchAtLoginEnabled: Self.isLaunchAtLoginEnabled
+                    launchAtLogin: LaunchAtLogin.state
                 )
             },
             onResumeKeyboardSwitching: { [weak self] in
@@ -516,7 +511,7 @@ final class ApplicationCoordinator: NSObject {
     private func promptForLaunchAtLoginIfNeeded() {
         let defaults = UserDefaults.standard
         guard !defaults.bool(forKey: Self.launchAtLoginPromptShownKey) else { return }
-        if Self.isLaunchAtLoginEnabled {
+        if LaunchAtLogin.state.isRequested {
             defaults.set(true, forKey: Self.launchAtLoginPromptShownKey)
             return
         }
@@ -541,24 +536,14 @@ final class ApplicationCoordinator: NSObject {
         }
     }
 
-    private static var isLaunchAtLoginEnabled: Bool {
-        SMAppService.mainApp.status == .enabled
-    }
-
     private func setLaunchAtLoginEnabled(_ enabled: Bool) {
         warnings.dismiss(.launchAtLogin)
         warnings.dismiss(.launchAtLoginError)
         do {
-            let service = SMAppService.mainApp
-            if enabled {
-                if service.status != .enabled && service.status != .requiresApproval {
-                    try service.register()
-                }
-                if service.status == .requiresApproval {
-                    showLaunchAtLoginApproval()
-                }
-            } else if service.status == .enabled || service.status == .requiresApproval {
-                try service.unregister()
+            try LaunchAtLogin.setEnabled(enabled)
+            if enabled && LaunchAtLogin.state == .awaitingApproval {
+                showLaunchAtLoginApproval()
+            } else {
                 warnings.dismiss(.launchAtLoginApproval)
             }
         } catch {
@@ -568,7 +553,7 @@ final class ApplicationCoordinator: NSObject {
 
     private func showLaunchAtLoginApproval() {
         DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
+            guard let self, LaunchAtLogin.state == .awaitingApproval else { return }
             let alert = NSAlert()
             alert.messageText = localizedFormat(
                 "Allow %@ to start at login",
@@ -581,8 +566,8 @@ final class ApplicationCoordinator: NSObject {
             alert.addButton(withTitle: localized("Open Login Items Settings"))
             alert.addButton(withTitle: localized("Later"))
             self.showWarning(.launchAtLoginApproval, alert: alert) { accepted in
-                if accepted, SMAppService.mainApp.status == .requiresApproval {
-                    SMAppService.openSystemSettingsLoginItems()
+                if accepted, LaunchAtLogin.state == .awaitingApproval {
+                    LaunchAtLogin.openSettings()
                 }
             }
         }

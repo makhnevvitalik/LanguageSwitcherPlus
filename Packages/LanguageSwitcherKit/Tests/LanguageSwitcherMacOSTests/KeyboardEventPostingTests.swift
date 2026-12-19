@@ -10,6 +10,7 @@ final class KeyboardEventPostingTests: XCTestCase {
         var sourceStates: [CGEventSourceStateID] = []
         var locations: [CGEventTapLocation] = []
         let replacer = CGEventTextReplacer(
+            contextTracker: InputContextTracker(), frontmostPID: { 1 },
             makeSource: { state in
                 sourceStates.append(state)
                 return CGEventSource(stateID: state)

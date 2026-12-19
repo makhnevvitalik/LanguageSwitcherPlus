@@ -521,7 +521,11 @@ final class TextShortcutEditorSheetController: NSObject, NSWindowDelegate {
             hideDraftStatus()
             return
         }
-        switch validate(draft) {
+        showValidation(validate(draft), for: draft)
+    }
+
+    private func showValidation(_ result: TextActionShortcutValidationResult, for draft: TextActionShortcut) {
+        switch result {
         case .valid:
             showConflict(nil, for: draft)
         case let .externalConflict(conflict):
@@ -660,16 +664,8 @@ final class TextShortcutEditorSheetController: NSObject, NSWindowDelegate {
         switch save(draft, displayedConflict) {
         case .updated:
             finish(saved: true)
-        case let .requiresConflictReview(conflict):
-            showConflict(conflict, for: draft)
-        case let .conflict(conflictingAction):
-            showError(localizedFormat("Already assigned to %@.", conflictingAction.title))
-        case .conflictWithReservedShortcut:
-            showError(
-                localized("Command alone is used by Keyboard switching. Choose different keys.")
-            )
-        case .invalid:
-            showError(localized("Choose a valid shortcut before saving."))
+        case let .requiresReview(result):
+            showValidation(result, for: draft)
         }
     }
 

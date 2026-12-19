@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Vitalik Makhnev
 // SPDX-License-Identifier: MIT AND LicenseRef-Commons-Clause-1.0
 
+import AppKit
 import CoreGraphics
 import Foundation
 
@@ -31,10 +32,14 @@ public final class CGEventTextReplacer: SelectedTextEventReplacing {
     private let makeSource: (CGEventSourceStateID) -> CGEventSource?
     private let post: (CGEventTapLocation, CGEvent) -> Void
     private let schedule: (@escaping () -> Void) -> Void
+    private let contextTracker: InputContextTracker
+    private let frontmostPID: () -> pid_t?
     public private(set) var isBusy = false
 
-    public convenience init() {
+    public convenience init(contextTracker: InputContextTracker) {
         self.init(
+            contextTracker: contextTracker,
+            frontmostPID: { NSWorkspace.shared.frontmostApplication?.processIdentifier },
             makeSource: {
                 CGEventSource(stateID: $0)
             },
@@ -48,12 +53,16 @@ public final class CGEventTextReplacer: SelectedTextEventReplacing {
     }
 
     init(
+        contextTracker: InputContextTracker,
+        frontmostPID: @escaping () -> pid_t?,
         makeSource: @escaping (CGEventSourceStateID) -> CGEventSource? = {
             CGEventSource(stateID: $0)
         },
         post: @escaping (CGEventTapLocation, CGEvent) -> Void,
         schedule: @escaping (@escaping () -> Void) -> Void
     ) {
+        self.contextTracker = contextTracker
+        self.frontmostPID = frontmostPID
         self.makeSource = makeSource
         self.post = post
         self.schedule = schedule
@@ -65,10 +74,11 @@ public final class CGEventTextReplacer: SelectedTextEventReplacing {
         completion: @escaping (Bool) -> Void
     ) -> Bool {
         guard !isBusy else { return false }
-        guard characterCount >= 0 else {
+        guard characterCount >= 0, let targetPID = frontmostPID() else {
             completion(false)
             return true
         }
+        let generation = contextTracker.generation
 
         var eventPairs: [[CGEvent]] = []
         for keyCode in Self.compositionCommitKeyCodes {
@@ -100,7 +110,7 @@ public final class CGEventTextReplacer: SelectedTextEventReplacing {
             eventPairs.append(pair)
         }
 
-        return post(eventPairs, completion: completion)
+        return post(eventPairs, targetPID: targetPID, generation: generation, completion: completion)
     }
 
     public func replaceSelection(
@@ -108,10 +118,11 @@ public final class CGEventTextReplacer: SelectedTextEventReplacing {
         completion: @escaping (Bool) -> Void
     ) -> Bool {
         guard !isBusy else { return false }
-        guard !text.isEmpty else {
+        guard !text.isEmpty, let targetPID = frontmostPID() else {
             completion(false)
             return true
         }
+        let generation = contextTracker.generation
 
         var eventPairs: [[CGEvent]] = []
         for character in text {
@@ -126,27 +137,35 @@ public final class CGEventTextReplacer: SelectedTextEventReplacing {
             eventPairs.append(pair)
         }
 
-        return post(eventPairs, completion: completion)
+        return post(eventPairs, targetPID: targetPID, generation: generation, completion: completion)
     }
 
     private func post(
         _ eventPairs: [[CGEvent]],
+        targetPID: pid_t,
+        generation: UInt64,
         completion: @escaping (Bool) -> Void
     ) -> Bool {
         isBusy = true
-        eventPairs.forEach(schedulePair)
+        var cancelled = false
+        for (index, pair) in eventPairs.enumerated() {
+            schedule { [contextTracker, frontmostPID, post] in
+                guard !cancelled else { return }
+                guard contextTracker.isCurrent(generation),
+                      index != 0 || frontmostPID() == targetPID else {
+                    cancelled = true
+                    return
+                }
+                // Always release a key once its key-down has been posted.
+                pair.forEach { post(.cgSessionEventTap, $0) }
+            }
+        }
         schedule { [weak self] in
             guard let self else { return }
             self.isBusy = false
-            completion(true)
+            completion(!cancelled)
         }
         return true
-    }
-
-    private func schedulePair(_ pair: [CGEvent]) {
-        schedule { [post] in
-            pair.forEach { post(.cgSessionEventTap, $0) }
-        }
     }
 
     private func makeKeyPair(
