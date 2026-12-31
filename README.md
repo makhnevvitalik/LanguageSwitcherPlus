@@ -50,6 +50,7 @@ Language Switcher Plus requires macOS 14 or later.
 - Closing the settings window leaves the app running. With **Open at Login** enabled, it starts in the background. If the menu bar icon is hidden or there is no room for it, open the app from **Applications** or Spotlight to return to settings.
 - Plus checks GitHub in the background at launch and every 24 hours while running. A blue dot on the menu bar icon signals an update. The orange Input Monitoring warning takes priority. Choose **Update available** in the panel or settings window to open **About**. You can also choose **Settings → About… → Check for Updates**.
 - **Download Update…** downloads and verifies the DMG. Choose where to save it. Plus selects the saved image in Finder and quits. Open the image, drag the new copy into **Applications**, choose **Replace** if asked, then reopen Plus. You can also download the DMG from the release page linked in **About**.
+- When downloading an update from Plus 1.3.1 or later, you can select **Move the DMG to the Trash after updating** in the Save dialog. The checkbox is off by default. If selected, Plus ejects the image and moves that file to the Trash when you open the new version from **Applications**. Files downloaded in a browser are unaffected.
 - If you are upgrading from 1.1.0 or 1.2.0, download the DMG from the release page in your browser for this update.
 - macOS may block the first launch because the app is distributed independently rather than through the App Store. If this happens, try opening the app once, then go to **System Settings → Privacy & Security**, find the security message for Language Switcher Plus, and select **Open Anyway**.
 - When using Fn/Globe, set its macOS action to **Do Nothing** under Keyboard settings so the system action does not conflict with Language Switcher Plus.
@@ -81,7 +82,7 @@ Plus uses ⌘C to read selected text. Some editors, including JetBrains IDEs and
 
 Open the gear menu, choose **Exceptions… → Add…** and select an app. Changes take effect immediately. You can turn off Fn/Globe, a single Command press or text shortcuts independently. These switches only limit features enabled globally. Disabling a single Command press keeps shortcuts such as ⌘K available.
 
-Turn off **Handle key presses** to pass keys through to the app. Turning it back on restores your choices. Panel commands stay available. **Remove from exceptions** restores global settings for that app.
+Turn off **Handle key presses** to pass keys through to the app. The app is then listed as **Menu only**. Turning key handling back on restores your choices. **Remove from exceptions** restores the default settings for that app.
 
 #### Configure shortcuts
 
@@ -153,6 +154,7 @@ Language Switcher Plus требует macOS 14 или новее.
 - После закрытия окна настроек приложение продолжает работать. Если включено открытие при входе, приложение запускается в фоне. Если значок скрыт или для него нет места, откройте приложение из папки **«Программы»** или через Spotlight, чтобы вернуться к настройкам.
 - Plus проверяет GitHub в фоне при запуске и каждые 24 часа, пока приложение запущено. Синяя точка на значке в строке меню сообщает о новой версии. Оранжевое предупреждение Input Monitoring имеет приоритет. Нажмите **Доступно обновление** в панели или окне настроек, чтобы открыть окно **«О приложении»**. Для ручной проверки выберите **Настройки → О приложении… → Проверить обновления**.
 - Кнопка **«Скачать обновление…»** скачивает и проверяет DMG. Выберите, куда его сохранить. Plus выделит сохранённый образ в Finder и завершит работу. Откройте образ, перетащите новую копию в «Программы», выберите «Заменить», если macOS спросит, и снова откройте Plus. DMG также можно скачать со страницы релиза по ссылке в окне «О приложении».
+- Если вы скачиваете обновление из Plus 1.3.1 или новее, в окне сохранения можно установить флажок **«Переместить DMG в Корзину после обновления»**. По умолчанию он снят. Если установить флажок, при запуске новой версии из «Программ» Plus извлечёт образ и переместит этот файл в Корзину. Файлы, скачанные через браузер, останутся на месте.
 - При переходе с 1.1.0 или 1.2.0 скачайте DMG для этого обновления со страницы релиза в браузере.
 - При первом запуске macOS может заблокировать приложение, поскольку оно распространяется самостоятельно, а не через App Store. В таком случае попробуйте один раз открыть приложение, затем перейдите в **Системные настройки → Конфиденциальность и безопасность**, найдите сообщение о Language Switcher Plus и выберите **Всё равно открыть**.
 - При использовании Fn/Globe установите для неё действие **Ничего не делать** в настройках клавиатуры macOS, чтобы системное действие не конфликтовало с Language Switcher Plus.
@@ -184,7 +186,7 @@ Plus получает выделенный текст через ⌘C. Если 
 
 В меню шестерёнки выберите **Исключения… → Добавить…** и укажите приложение. Изменения действуют сразу. Для каждого приложения можно отдельно отключить Fn/Globe, одиночное нажатие Command и сочетания для работы с текстом. Исключения ограничивают функции, включённые в общих настройках. Если отключить одиночное нажатие Command, сочетания вроде ⌘K продолжат работать.
 
-Выключите **Обрабатывать нажатия клавиш**, чтобы передать все клавиши самому приложению. При повторном включении восстановится прежний выбор. Команды панели остаются доступны. Кнопка **Удалить из исключений** возвращает общие настройки для приложения.
+Выключите **Обрабатывать нажатия клавиш**, чтобы передать все клавиши самому приложению. Под его названием появится подпись **«Только через меню»**. При повторном включении восстановится прежний выбор. Кнопка **Удалить из исключений** возвращает настройки по умолчанию для приложения.
 
 #### Настройка сочетаний
 

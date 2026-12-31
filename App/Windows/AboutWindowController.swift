@@ -167,7 +167,7 @@ final class AboutWindowController: NSObject, NSWindowDelegate, NSOpenSavePanelDe
         refreshUpdateControls()
     }
 
-    private func chooseUpdateDestination(named name: String) async -> URL? {
+    private func chooseUpdateDestination(named name: String) async -> ReleaseUpdateDestination? {
         guard let aboutWindow, aboutWindow.isVisible, !Task.isCancelled else { return nil }
         let panel = NSSavePanel()
         panel.delegate = self
@@ -176,11 +176,19 @@ final class AboutWindowController: NSObject, NSWindowDelegate, NSOpenSavePanelDe
         panel.allowedContentTypes = [.diskImage]
         panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
         panel.nameFieldStringValue = name
+        let cleanup = NSButton(checkboxWithTitle: localized("Move the DMG to the Trash after updating"),
+                               target: nil, action: nil)
+        cleanup.sizeToFit()
+        panel.accessoryView = cleanup
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 guard !Task.isCancelled else { continuation.resume(returning: nil); return }
                 panel.beginSheetModal(for: aboutWindow) { response in
-                    continuation.resume(returning: response == .OK ? panel.url : nil)
+                    guard response == .OK, let url = panel.url else {
+                        continuation.resume(returning: nil)
+                        return
+                    }
+                    continuation.resume(returning: .init(url: url, moveToTrashAfterUpdate: cleanup.state == .on))
                 }
             }
         } onCancel: {

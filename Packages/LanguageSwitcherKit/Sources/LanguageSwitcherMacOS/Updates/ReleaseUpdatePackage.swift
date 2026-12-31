@@ -15,7 +15,7 @@ struct ReleaseUpdatePackage: Decodable {
         (48...57).contains(byte) || (97...102).contains(byte)
     }
 
-    struct Identity {
+    struct Identity: Codable, Equatable {
         let version: String
         let build: Int
 
@@ -34,7 +34,7 @@ struct ReleaseUpdatePackage: Decodable {
         }
     }
 
-    struct Asset: Decodable {
+    struct Asset: Codable {
         let bytes: Int64
         let sha256: String
 

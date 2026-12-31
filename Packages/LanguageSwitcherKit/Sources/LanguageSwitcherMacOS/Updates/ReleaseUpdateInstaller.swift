@@ -5,9 +5,19 @@ import AppKit
 import Combine
 import Foundation
 
+public struct ReleaseUpdateDestination: Sendable {
+    public let url: URL
+    public let moveToTrashAfterUpdate: Bool
+
+    public init(url: URL, moveToTrashAfterUpdate: Bool) {
+        self.url = url
+        self.moveToTrashAfterUpdate = moveToTrashAfterUpdate
+    }
+}
+
 @MainActor
 public final class ReleaseUpdateInstaller: ObservableObject {
-    public typealias ChooseDestination = @MainActor (String) async -> URL?
+    public typealias ChooseDestination = @MainActor (String) async -> ReleaseUpdateDestination?
 
     public enum Failure: Equatable {
         case verification, download, saveDiskImage
@@ -31,6 +41,7 @@ public final class ReleaseUpdateInstaller: ObservableObject {
     private let save: (AvailableRelease, ChooseDestination) async throws -> URL?
     private let reveal: (URL) -> Void
     private let quit: () -> Void
+    private let cleanUp: () -> Void
     private var task: Task<Void, Never>?
 
     public convenience init(repositoryURL: URL, assetStem: String, bundleIdentifier: String,
@@ -39,14 +50,22 @@ public final class ReleaseUpdateInstaller: ObservableObject {
         let download = ReleaseUpdateDownload(repositoryURL: repositoryURL, assetStem: assetStem,
                                              bundleIdentifier: bundleIdentifier, certificateSHA1: certificateSHA1,
                                              certificateSHA256: certificateSHA256, installedBundle: installedBundle)
-        self.init(save: download.save, reveal: { NSWorkspace.shared.activateFileViewerSelecting([$0]) }, quit: quit)
+        self.init(save: download.save, reveal: { NSWorkspace.shared.activateFileViewerSelecting([$0]) },
+                  quit: quit, cleanUp: {
+                      ReleaseUpdateImageCleanup.start(bundle: installedBundle, identifier: bundleIdentifier)
+                  })
     }
 
     init(save: @escaping (AvailableRelease, ChooseDestination) async throws -> URL?,
-         reveal: @escaping (URL) -> Void, quit: @escaping () -> Void) {
+         reveal: @escaping (URL) -> Void, quit: @escaping () -> Void, cleanUp: @escaping () -> Void = {}) {
         self.save = save
         self.reveal = reveal
         self.quit = quit
+        self.cleanUp = cleanUp
+    }
+
+    public func cleanUpInstalledImage() {
+        cleanUp()
     }
 
     @discardableResult

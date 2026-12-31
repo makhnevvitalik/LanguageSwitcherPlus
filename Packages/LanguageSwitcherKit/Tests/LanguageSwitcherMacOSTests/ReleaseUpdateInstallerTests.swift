@@ -17,9 +17,10 @@ final class ReleaseUpdateInstallerTests: XCTestCase {
         var actions: [String] = []
         let installer = ReleaseUpdateInstaller(save: { _, choose in
             actions.append("verified")
-            let url = await choose("update.dmg")
+            let choice = await choose("update.dmg")
+            XCTAssertEqual(choice?.moveToTrashAfterUpdate, true)
             actions.append("saved")
-            return url
+            return choice?.url
         }, reveal: { url in
             XCTAssertEqual(url, destination)
             actions.append("reveal")
@@ -30,7 +31,7 @@ final class ReleaseUpdateInstallerTests: XCTestCase {
             XCTAssertEqual(installer.state, .choosingDestination(self.release))
             XCTAssertFalse(installer.install(self.release) { _ in nil })
             actions.append("chose")
-            return destination
+            return .init(url: destination, moveToTrashAfterUpdate: true)
         })
         XCTAssertEqual(installer.state, .downloading(release))
         XCTAssertFalse(installer.install(release) { _ in nil })
@@ -42,7 +43,7 @@ final class ReleaseUpdateInstallerTests: XCTestCase {
 
     func testDismissedSavePanelLeavesAppOpenAndAllowsRetry() async {
         var choices = 0
-        let installer = ReleaseUpdateInstaller(save: { _, choose in await choose("update.dmg") },
+        let installer = ReleaseUpdateInstaller(save: { _, choose in await choose("update.dmg")?.url },
             reveal: { _ in XCTFail("A cancelled save must never reveal the image") },
             quit: { XCTFail("A cancelled save must never quit the app") })
 
@@ -56,8 +57,8 @@ final class ReleaseUpdateInstallerTests: XCTestCase {
 
     func testCancellationWhileChoosingDestinationPreventsHandoff() async throws {
         let chooser = expectation(description: "choosing destination")
-        var finish: CheckedContinuation<URL?, Never>?
-        let installer = ReleaseUpdateInstaller(save: { _, choose in await choose("update.dmg") },
+        var finish: CheckedContinuation<ReleaseUpdateDestination?, Never>?
+        let installer = ReleaseUpdateInstaller(save: { _, choose in await choose("update.dmg")?.url },
             reveal: { _ in XCTFail("A cancelled update must never reveal the image") },
             quit: { XCTFail("A cancelled update must never quit the app") })
 
@@ -70,7 +71,7 @@ final class ReleaseUpdateInstallerTests: XCTestCase {
         await fulfillment(of: [chooser], timeout: 1)
         installer.cancel()
         let continuation = try XCTUnwrap(finish)
-        continuation.resume(returning: destination)
+        continuation.resume(returning: .init(url: destination, moveToTrashAfterUpdate: true))
         await waitUntilFinished(installer)
 
         XCTAssertEqual(installer.state, .idle)
@@ -95,7 +96,7 @@ final class ReleaseUpdateInstallerTests: XCTestCase {
             reveal: { _ in XCTFail("A failed save must never reveal the image") },
             quit: { XCTFail("A failed save must never quit the app") })
 
-        XCTAssertTrue(installer.install(release) { _ in self.destination })
+        XCTAssertTrue(installer.install(release) { _ in .init(url: self.destination, moveToTrashAfterUpdate: false) })
         await waitUntilFinished(installer)
         XCTAssertEqual(installer.state, .failed(release, .saveDiskImage))
         installer.clearFailure()

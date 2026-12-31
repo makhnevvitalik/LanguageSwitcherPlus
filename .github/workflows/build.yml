@@ -160,6 +160,8 @@ jobs:
           if expected_sandbox == 'YES':
               assert entitlements.get('com.apple.security.app-sandbox') is True, 'Missing sandbox entitlement'
               assert entitlements.get('com.apple.security.network.client') is True, 'Missing update network entitlement'
+              assert entitlements.get('com.apple.security.files.user-selected.read-write') is True, 'Missing Save panel access'
+              assert entitlements.get('com.apple.security.files.bookmarks.app-scope') is True, 'Missing update cleanup access'
           else:
               assert 'com.apple.security.app-sandbox' not in entitlements, 'Unexpected sandbox entitlement'
           temporary = [key for key in entitlements if key.startswith('com.apple.security.temporary-exception')]
@@ -370,6 +372,8 @@ jobs:
           expected_sandbox = os.environ['EXPECTED_APP_SANDBOX']
           if expected_sandbox == 'YES':
               assert entitlements.get('com.apple.security.app-sandbox') is True, 'Signed app is not sandboxed'
+              assert entitlements.get('com.apple.security.files.user-selected.read-write') is True, 'Signed app cannot save the DMG'
+              assert entitlements.get('com.apple.security.files.bookmarks.app-scope') is True, 'Signed app lacks update cleanup access'
           else:
               assert 'com.apple.security.app-sandbox' not in entitlements, 'Signed app is unexpectedly sandboxed'
           temporary = [key for key in entitlements if key.startswith('com.apple.security.temporary-exception')]

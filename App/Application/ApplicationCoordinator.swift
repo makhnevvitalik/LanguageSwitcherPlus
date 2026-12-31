@@ -81,6 +81,7 @@ final class ApplicationCoordinator: NSObject {
         validateFunctionGlobeSetting()
         startKeyboardMonitoringIfNeeded()
         hasStarted = true
+        updateInstaller.cleanUpInstalledImage()
         updateChecker.startAutomaticChecks()
         guard !inBackground else { return }
 

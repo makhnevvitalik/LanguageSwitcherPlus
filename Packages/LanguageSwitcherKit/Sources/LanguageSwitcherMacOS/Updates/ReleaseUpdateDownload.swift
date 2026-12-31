@@ -15,7 +15,7 @@ struct ReleaseUpdateDownload {
     let installedBundle: Bundle
 
     func save(_ release: AvailableRelease,
-              choosingDestination: @MainActor (String) async -> URL?) async throws -> URL? {
+              choosingDestination: @MainActor (String) async -> ReleaseUpdateDestination?) async throws -> URL? {
         try Task.checkCancellation()
         guard let installed = ReleaseUpdatePackage.Identity(bundle: installedBundle, identifier: bundleIdentifier),
               let name = ReleaseUpdatePackage.diskImageName(assetStem: assetStem, releaseTag: release.tag) else {
@@ -42,8 +42,9 @@ struct ReleaseUpdateDownload {
         try package.dmg.verify(file)
         guard let destination = await choosingDestination(name) else { return nil }
         try Task.checkCancellation()
-        try Self.saveVerifiedImage(file, to: destination, source: source, agent: assetStem, asset: package.dmg)
-        return destination
+        try Self.saveVerifiedImage(file, to: destination.url, source: source, agent: assetStem, asset: package.dmg)
+        ReleaseUpdateImageCleanup.record(destination, package: package)
+        return destination.url
     }
 
     private func assetsURL(tag: String) throws -> URL {

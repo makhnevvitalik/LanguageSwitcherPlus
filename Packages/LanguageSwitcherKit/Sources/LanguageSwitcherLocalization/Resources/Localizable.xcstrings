@@ -2121,6 +2121,16 @@
         }
       }
     },
+    "Move the DMG to the Trash after updating": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переместить DMG в Корзину после обновления"
+          }
+        }
+      }
+    },
     "Save Update": {
       "localizations": {
         "ru": {
