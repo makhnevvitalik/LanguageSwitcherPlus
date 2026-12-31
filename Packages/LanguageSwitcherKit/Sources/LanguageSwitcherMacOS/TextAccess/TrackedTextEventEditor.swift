@@ -11,12 +11,14 @@ public final class TrackedTextEventEditor: TrackedTextReplacing {
     private let contextTracker: InputContextTracker
     private let applicationProvider: any FrontmostApplicationProviding
     private let eventReplacer: any TrackedTextEventReplacing
+    private let matchesTextBeforeCursor: ((String) -> Bool)?
     private let diagnostics: ((String) -> Void)?
 
     public convenience init(
         permissionController: AccessibilityPermissionController,
         buffer: TrackedTextBuffer,
         contextTracker: InputContextTracker,
+        matchesTextBeforeCursor: ((String) -> Bool)? = nil,
         diagnostics: ((String) -> Void)? = nil
     ) {
         self.init(
@@ -25,6 +27,7 @@ public final class TrackedTextEventEditor: TrackedTextReplacing {
             contextTracker: contextTracker,
             applicationProvider: FrontmostApplicationProvider(),
             eventReplacer: CGEventTextReplacer(contextTracker: contextTracker),
+            matchesTextBeforeCursor: matchesTextBeforeCursor,
             diagnostics: diagnostics
         )
     }
@@ -35,6 +38,7 @@ public final class TrackedTextEventEditor: TrackedTextReplacing {
         contextTracker: InputContextTracker,
         applicationProvider: any FrontmostApplicationProviding,
         eventReplacer: any TrackedTextEventReplacing,
+        matchesTextBeforeCursor: ((String) -> Bool)? = nil,
         diagnostics: ((String) -> Void)? = nil
     ) {
         self.permission = permission
@@ -42,6 +46,7 @@ public final class TrackedTextEventEditor: TrackedTextReplacing {
         self.contextTracker = contextTracker
         self.applicationProvider = applicationProvider
         self.eventReplacer = eventReplacer
+        self.matchesTextBeforeCursor = matchesTextBeforeCursor
         self.diagnostics = diagnostics
     }
 
@@ -138,7 +143,10 @@ public final class TrackedTextEventEditor: TrackedTextReplacing {
                 + "elapsedMs=\(elapsedMilliseconds(since: startedAt))"
         )
 
-        guard applicationProvider.applicationID == applicationID,
+        // Check the entire slice, including whitespace that will be deleted and replayed.
+        // Recheck the input context after the potentially blocking read.
+        guard matchesTextBeforeCursor?(original) != false,
+              applicationProvider.applicationID == applicationID,
               contextTracker.isCurrent(contextGeneration),
               buffer.isCurrent(snapshot) else {
             record("context.changed stage=beforeReplacement")

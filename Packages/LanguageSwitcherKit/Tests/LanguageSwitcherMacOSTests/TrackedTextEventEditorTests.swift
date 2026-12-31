@@ -7,6 +7,42 @@ import LanguageSwitcherDomain
 import XCTest
 
 final class TrackedTextEventEditorTests: XCTestCase {
+    func testVerifiesWholeReplacementIncludingTrailingWhitespaceBeforeDeleting() {
+        for matches in [false, true] {
+            let fixture = Fixture(text: "first word  ") { original in
+                XCTAssertEqual(original, "word  ")
+                return matches
+            }
+            var result: TextReplacementResult?
+            XCTAssertTrue(fixture.editor.replaceTrackedText(
+                scope: .lastWord,
+                transform: { TextTransformation(text: $0.uppercased()) },
+                completion: { result = $0 }
+            ))
+            XCTAssertEqual(result, matches ? .replaced(TextTransformation(text: "WORD")) : .contextChanged)
+            XCTAssertEqual(fixture.eventReplacer.calls, matches ? [.init(deleteCount: 6, text: "WORD  ")] : [])
+            XCTAssertEqual(fixture.buffer.snapshot(for: "editor")?.text, matches ? "first WORD  " : "first word  ")
+        }
+    }
+
+    func testInteractionDuringVerificationCancelsReplacement() {
+        var interact: (() -> Void)?
+        let fixture = Fixture(text: "abc") { _ in
+            interact?()
+            return true
+        }
+        interact = { fixture.contextTracker.recordInteraction() }
+        defer { interact = nil }
+        var result: TextReplacementResult?
+        XCTAssertTrue(fixture.editor.replaceTrackedText(
+            scope: .typedText,
+            transform: { TextTransformation(text: $0.uppercased()) },
+            completion: { result = $0 }
+        ))
+        XCTAssertEqual(result, .contextChanged)
+        XCTAssertTrue(fixture.eventReplacer.calls.isEmpty)
+    }
+
     func testInterruptionDuringAndAfterPostingKeepsOnlyFreshTyping() {
         for afterAllPairs in [false, true] {
             let fixture = Fixture(text: "abc")
@@ -275,7 +311,7 @@ private final class Fixture {
     let eventReplacer = FakeTextEventReplacer()
     let editor: TrackedTextEventEditor
 
-    init(text: String, isAllowed: Bool = true) {
+    init(text: String, isAllowed: Bool = true, matchesTextBeforeCursor: ((String) -> Bool)? = nil) {
         permission = FakeAccessibilityPermission(isAllowed: isAllowed)
         buffer.recordPrintableText(text, applicationID: "editor")
         editor = TrackedTextEventEditor(
@@ -283,7 +319,8 @@ private final class Fixture {
             buffer: buffer,
             contextTracker: contextTracker,
             applicationProvider: applicationProvider,
-            eventReplacer: eventReplacer
+            eventReplacer: eventReplacer,
+            matchesTextBeforeCursor: matchesTextBeforeCursor
         )
     }
 }
