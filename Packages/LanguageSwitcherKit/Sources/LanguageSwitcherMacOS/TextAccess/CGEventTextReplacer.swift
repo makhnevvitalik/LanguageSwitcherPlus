@@ -117,19 +117,28 @@ public final class CGEventTextReplacer: SelectedTextEventReplacing {
         with text: String,
         completion: @escaping (Bool) -> Void
     ) -> Bool {
+        postUnicodeEvents(text.lazy.map(String.init), completion: completion)
+    }
+
+    /// Post one marked key pair per nonempty string. The caller verifies the editor's result.
+    @discardableResult
+    public func postUnicodeEvents(
+        _ parts: some Collection<String>,
+        completion: @escaping (Bool) -> Void
+    ) -> Bool {
         guard !isBusy else { return false }
-        guard !text.isEmpty, let targetPID = frontmostPID() else {
+        guard !parts.isEmpty, let targetPID = frontmostPID() else {
             completion(false)
             return true
         }
         let generation = contextTracker.generation
 
         var eventPairs: [[CGEvent]] = []
-        for character in text {
-            guard let pair = makeKeyPair(
+        for part in parts {
+            guard !part.isEmpty, let pair = makeKeyPair(
                 keyCode: 0,
                 flags: [],
-                unicode: Array(String(character).utf16)
+                unicode: Array(part.utf16)
             ) else {
                 completion(false)
                 return true

@@ -11,6 +11,7 @@ public final class TrackedTextEventEditor: TrackedTextReplacing {
     private let contextTracker: InputContextTracker
     private let applicationProvider: any FrontmostApplicationProviding
     private let eventReplacer: any TrackedTextEventReplacing
+    private var activeWriter: (any TextBeforeCursorWriting)?
     private let matchesTextBeforeCursor: ((String) -> Bool)?
     private let diagnostics: ((String) -> Void)?
 
@@ -50,7 +51,7 @@ public final class TrackedTextEventEditor: TrackedTextReplacing {
         self.diagnostics = diagnostics
     }
 
-    public var isBusy: Bool { eventReplacer.isBusy }
+    public var isBusy: Bool { activeWriter != nil || eventReplacer.isBusy }
 
     @discardableResult
     public func replaceTrackedText(
@@ -58,19 +59,18 @@ public final class TrackedTextEventEditor: TrackedTextReplacing {
         transform: @escaping (String) -> TextTransformation?,
         completion: @escaping (TextReplacementResult) -> Void
     ) -> Bool {
-        guard !isBusy else { return false }
-        return performReplacement(
-            scope: scope,
-            transform: transform,
-            completion: completion
-        )
+        replaceTrackedText(scope: scope, using: nil, transform: transform, completion: completion)
     }
 
-    private func performReplacement(
+    /// A writer applies only to this operation. With no writer, use the standard keystroke path.
+    @discardableResult
+    public func replaceTrackedText(
         scope: TextConversionScope,
+        using writer: (any TextBeforeCursorWriting)?,
         transform: (String) -> TextTransformation?,
         completion: @escaping (TextReplacementResult) -> Void
     ) -> Bool {
+        guard !isBusy else { return false }
         let startedAt = ProcessInfo.processInfo.systemUptime
         guard permission.isAllowed,
               let applicationID = applicationProvider.applicationID else {
@@ -110,7 +110,8 @@ public final class TrackedTextEventEditor: TrackedTextReplacing {
         }
         let original = slice.textToTransform + slice.trailingText
         let transformed = transformation.text + slice.trailingText
-        let unchangedPrefixCount = if original.unicodeScalars.count == slice.deletedCharacterCount {
+        // Only the keystroke path needs to find a safe Backspace boundary.
+        let unchangedPrefixCount = if writer != nil || original.unicodeScalars.count == slice.deletedCharacterCount {
             0
         } else {
             // Preserve an identical prefix so deleting the suffix never touches its composed characters.
@@ -122,7 +123,7 @@ public final class TrackedTextEventEditor: TrackedTextReplacing {
         let replacement = String(transformed.dropFirst(unchangedPrefixCount))
         let deletedCharacterCount = slice.deletedCharacterCount - unchangedPrefixCount
         // Some editors delete only part of a multi-scalar grapheme per Backspace.
-        guard deletedCharacterCount > 0, deletedText.unicodeScalars.count == deletedCharacterCount else {
+        guard deletedCharacterCount > 0, writer != nil || deletedText.unicodeScalars.count == deletedCharacterCount else {
             record("replace.ambiguousDeletionBoundary")
             completion(.contextChanged)
             return true
@@ -143,32 +144,33 @@ public final class TrackedTextEventEditor: TrackedTextReplacing {
                 + "elapsedMs=\(elapsedMilliseconds(since: startedAt))"
         )
 
-        // Check the entire slice, including whitespace that will be deleted and replayed.
+        let isContextCurrent = { [weak self] in
+            guard let self else { return false }
+            return self.contextTracker.isCurrent(contextGeneration)
+                && self.applicationProvider.applicationID == applicationID
+                && self.buffer.isCurrent(snapshot)
+        }
         // Recheck the input context after the potentially blocking read.
-        guard matchesTextBeforeCursor?(original) != false,
-              applicationProvider.applicationID == applicationID,
-              contextTracker.isCurrent(contextGeneration),
-              buffer.isCurrent(snapshot) else {
+        guard matchesTextBeforeCursor?(original) != false, isContextCurrent() else {
             record("context.changed stage=beforeReplacement")
             completion(.contextChanged)
             return true
         }
 
         buffer.beginReplacement(of: snapshot)
-        let accepted = eventReplacer.replaceSuffix(
-            deleting: deletedCharacterCount,
-            with: replacementInputs
-        ) { [weak self] succeeded in
+        let finish: (Bool) -> Void = { [weak self] succeeded in
             guard let self else { return }
+            let usedWriter = self.activeWriter != nil
+            self.activeWriter = nil
             self.buffer.endReplacement(of: snapshot)
-            guard self.contextTracker.isCurrent(contextGeneration),
-                  self.applicationProvider.applicationID == applicationID,
-                  self.buffer.isCurrent(snapshot) else {
+            guard isContextCurrent() else {
                 if self.buffer.isCurrent(snapshot) { self.buffer.invalidate() }
                 completion(.contextChanged)
                 return
             }
             guard succeeded else {
+                // An editor may have applied part of an unconfirmed replacement.
+                if usedWriter { self.buffer.invalidate() }
                 self.record("replace.send.failed")
                 completion(.failed)
                 return
@@ -184,6 +186,16 @@ public final class TrackedTextEventEditor: TrackedTextReplacing {
             )
             completion(.replaced(transformation))
         }
+        if let writer {
+            activeWriter = writer
+            writer.replaceTextBeforeCursor(
+                original, with: transformed, isContextCurrent: isContextCurrent, completion: finish
+            )
+            return true
+        }
+        let accepted = eventReplacer.replaceSuffix(
+            deleting: deletedCharacterCount, with: replacementInputs, completion: finish
+        )
         if !accepted { buffer.endReplacement(of: snapshot) }
         return accepted
     }

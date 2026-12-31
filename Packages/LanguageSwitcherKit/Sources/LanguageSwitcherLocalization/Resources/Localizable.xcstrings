@@ -2781,12 +2781,12 @@
         }
       }
     },
-    "Panel commands are always available.": {
+    "Menu commands are always available.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Команды из панели доступны всегда."
+            "value": "Команды меню доступны всегда."
           }
         }
       }
@@ -2851,22 +2851,22 @@
         }
       }
     },
-    "Global settings": {
+    "Default": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Общие настройки"
+            "value": "По умолчанию"
           }
         }
       }
     },
-    "Panel only": {
+    "Menu only": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Только панель"
+            "value": "Только через меню"
           }
         }
       }
@@ -2981,12 +2981,12 @@
         }
       }
     },
-    "Panel commands only for %@": {
+    "%@ — menu only": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Только команды панели для %@"
+            "value": "%@ — только через меню"
           }
         }
       }

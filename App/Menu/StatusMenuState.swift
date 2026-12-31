@@ -9,15 +9,12 @@ struct StatusMenuState {
     let monitoringWarning: KeyboardMonitoringWarning?
     let launchAtLogin: LaunchAtLogin.State
     let applicationRules: [String: ApplicationKeyboardRules]
+    let ruleLabels: ApplicationRuleLabels
 
     @MainActor func ruleStatus(for app: NSRunningApplication?) -> String? {
         guard let id = app?.bundleIdentifier, let name = app?.localizedName,
               let rule = applicationRules[id] else { return nil }
-        switch rule.mode {
-        case .inherited: return nil
-        case .custom: return localizedFormat("Custom settings for %@", name)
-        case .panelOnly: return localizedFormat("Panel commands only for %@", name)
-        }
+        return ruleLabels.panelStatus(for: id, name: name, rule: rule)
     }
 
     @MainActor func updateLoginItem(_ item: NSMenuItem) {

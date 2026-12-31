@@ -7,6 +7,49 @@ import LanguageSwitcherDomain
 import XCTest
 
 final class CGEventTextReplacerTests: XCTestCase {
+    func testUnicodeEventKeepsNewlinesAndUnicodeInOneMarkedKeyPair() {
+        var events: [CGEvent] = []
+        let replacer = immediateReplacer { events.append($0) }
+        let text = String(repeating: "🙂 one\n\nдва e\u{301}  \n", count: 50)
+        var result: Bool?
+        XCTAssertTrue(replacer.postUnicodeEvents([text]) { result = $0 })
+
+        XCTAssertEqual(result, true)
+        XCTAssertEqual(events.count, 2)
+        guard events.count == 2 else { return }
+        XCTAssertEqual(events.map(\.type), [.keyDown, .keyUp])
+        for event in events {
+            XCTAssertTrue(unicodeString(from: event).utf16.elementsEqual(text.utf16))
+            XCTAssertEqual(event.getIntegerValueField(.eventSourceUserData), KeyboardCommandEventMarker.value)
+        }
+    }
+
+    func testUnicodeEventsCancelOnProcessChangeBeforeDelivery() {
+        var pid: pid_t = 1
+        var queue: [() -> Void] = []
+        let replacer = CGEventTextReplacer(
+            contextTracker: InputContextTracker(), frontmostPID: { pid },
+            post: { _, _ in XCTFail("No input may be sent to a different process") },
+            schedule: { queue.append($0) }
+        )
+        var results: [Bool] = []
+        XCTAssertTrue(replacer.postUnicodeEvents(["one\ntwo"]) { results.append($0) })
+        pid = 2
+        runAll(&queue)
+        XCTAssertEqual(results, [false])
+        XCTAssertFalse(replacer.isBusy)
+    }
+
+    func testEmptyUnicodePartRejectsEntireSequenceWithoutPostingRawKey() {
+        let replacer = immediateReplacer { _ in XCTFail("No part of an invalid sequence should be posted") }
+        var results: [Bool] = []
+        for parts in [[], ["one", "", "two"]] {
+            XCTAssertTrue(replacer.postUnicodeEvents(parts) { results.append($0) })
+        }
+        XCTAssertEqual(results, [false, false])
+        XCTAssertFalse(replacer.isBusy)
+    }
+
     func testProcessChangeBeforeFirstPairCancelsAllQueuedDeletions() {
         var pid: pid_t = 1
         var queue: [() -> Void] = []

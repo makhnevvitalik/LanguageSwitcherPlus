@@ -10,9 +10,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let languageStore = AppLanguageStore()
     private lazy var applicationCoordinator: ApplicationCoordinator = {
         let identity = AppCompositionRoot.identity
+        let appController = AppCompositionRoot.makeAppController()
         return ApplicationCoordinator(
             identity: identity,
-            appController: AppCompositionRoot.makeAppController(),
+            appController: appController,
+            exceptionsWindowController: AppCompositionRoot.makeExceptionsWindowController(appController: appController),
+            ruleLabels: AppCompositionRoot.ruleLabels,
             languageStore: languageStore,
             updateChecker: AppCompositionRoot.makeReleaseChecker(identity: identity),
             makeUpdateInstaller: { quit in

@@ -13,6 +13,7 @@ cat "$project_root/App/Windows/TextShortcutEditorSheetController.swift" \
     "$project_root/Tests/TextToolsMenuTests.swift" \
     "$project_root/Tests/ShortcutEditorKeyboardTests.swift" > "$fixture/ShortcutEditorKeyboardTests.swift"
 swiftc "$project_root/App/Presentation/AppStyle.swift" \
+    "$project_root/App/Presentation/ApplicationRuleLabels.swift" \
     "$project_root/App/Presentation/TextActionPresentation.swift" \
     "$project_root/App/Menu/"{ActiveInputsMenuController,KeyboardSwitchingMenuController,MenuCardLayout,PanelContent,StatusMenuState}.swift \
     "$fixture/ShortcutEditorKeyboardTests.swift" "$products"/*.o \

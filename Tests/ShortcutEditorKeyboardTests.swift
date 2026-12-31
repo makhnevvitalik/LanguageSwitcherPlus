@@ -518,13 +518,135 @@ extension TextShortcutSettingsWindowController {
     }
 }
 
+private struct ExceptionRowProbe: NSViewRepresentable {
+    let id: String
+    let button: NSButton
+
+    func makeNSView(context: Context) -> NSButton { button }
+
+    func updateNSView(_ view: NSButton, context: Context) {
+        view.title = id
+        view.isEnabled = context.environment.isEnabled
+    }
+}
+
+@Observable private final class ExceptionRowCount {
+    var value = 0
+}
+
 extension ApplicationExceptionsWindowController {
+    static func runRuleLabelTests() throws {
+        let require = TextShortcutEditorSheetController.require
+        let id = "test.editor"
+        var rule = ApplicationKeyboardRules()
+        var labels = ApplicationRuleLabels()
+        func check(_ subtitle: String, _ panel: String?) throws {
+            try require(labels.subtitle(for: id, rule: rule) == subtitle, "Expected sidebar label \(subtitle)")
+            try require(labels.panelStatus(for: id, name: "Editor", rule: rule) == panel,
+                        "Unexpected panel status for \(subtitle)")
+        }
+
+        try check("Default", nil)
+        rule.fn = false
+        try check("Custom settings", "Custom settings for Editor")
+        rule.enabled = false
+        try check("Menu only", "Editor — menu only")
+
+        rule = ApplicationKeyboardRules()
+        var custom = false
+        labels = ApplicationRuleLabels { bundleID in
+            guard bundleID == id else { return nil }
+            return (custom ? "Alternate" : "Standard", custom)
+        }
+        try check("Standard", nil)
+        custom = true
+        try check("Alternate", "Custom settings for Editor")
+        try require(labels.subtitle(for: "test.other", rule: rule) == "Default",
+                    "Edition settings must stay local to the selected application")
+        rule.enabled = false
+        try check("Menu only", "Editor — menu only")
+        rule.enabled = true
+        rule.fn = false
+        rule.command = false
+        rule.textShortcuts = false
+        try check("Menu only", "Editor — menu only")
+        rule.textShortcuts = true
+        try check("Alternate", "Custom settings for Editor")
+        print("PASS: default, custom and menu-only labels with per-app edition overrides")
+    }
+
+    static func runOverflowTest() throws {
+        let target = "test.long"
+        let last = NSButton()
+        let rows = ExceptionRowCount()
+        let controller = ApplicationExceptionsWindowController(
+            rules: { [target: ApplicationKeyboardRules()] }, save: { _, _ in }
+        ) { id in
+            ForEach(0..<rows.value, id: \.self) { index in
+                PanelRow(title: "Option \(index)") { Text("Value") }
+            }
+            if rows.value > 0 {
+                PanelRow(title: "Last") { ExceptionRowProbe(id: id, button: last) }
+            }
+        }
+        controller.showWindow(activeID: target, returningTo: nil)
+        guard let window = controller.window, let screen = window.screen else {
+            throw NSError(domain: "Missing exceptions window", code: 1)
+        }
+        defer { window.close() }
+        window.setFrameOrigin(NSPoint(x: window.frame.minX, y: screen.visibleFrame.minY + 8))
+        rows.value = 40
+        let deadline = Date().addingTimeInterval(1)
+        while last.window == nil && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        window.contentView?.layoutSubtreeIfNeeded()
+        try TextShortcutEditorSheetController.require(screen.visibleFrame.contains(window.frame),
+            "The actions must remain on screen when additional rows appear")
+        try TextShortcutEditorSheetController.require(last.enclosingScrollView != nil,
+            "Long lists of settings must be scrollable")
+        print("PASS: long exceptions list fits on screen with scrollable controls")
+    }
+
+    static func runAdditionalRowsTest() throws {
+        let target = "test.second"
+        var rule = ApplicationKeyboardRules()
+        rule.enabled = false
+        let rules = ["test.first": ApplicationKeyboardRules(), target: rule]
+        let first = NSButton()
+        let second = NSButton()
+        let controller = ApplicationExceptionsWindowController(rules: { rules }, save: { _, _ in }) { id in
+            Divider()
+            PanelRow(title: "First") { ExceptionRowProbe(id: id, button: first) }
+            Divider()
+            PanelRow(title: "Second") { ExceptionRowProbe(id: id, button: second) }
+        }
+        controller.showWindow(activeID: target, returningTo: nil)
+        guard let window = controller.window else { throw NSError(domain: "Missing exceptions window", code: 1) }
+        defer { window.close() }
+        window.contentView?.layoutSubtreeIfNeeded()
+        let require = TextShortcutEditorSheetController.require
+        let size = window.contentRect(forFrameRect: window.frame).size
+        try require(size.height > 390, "Extra rows must increase window height, got \(size)")
+        for button in [first, second] {
+            try require(button.window === window && button.title == target,
+                        "Extra rows must be rendered for the selected application")
+            try require(button.isEnabled, "Turning off keyboard handling must leave extra rows usable")
+            try require(NSRect(origin: .zero, size: size).contains(button.convert(button.bounds, to: nil)),
+                        "Extra rows must fit above the actions")
+        }
+        print("PASS: additional exception rows receive the selected app and remain available with shortcuts off")
+    }
+
     static func runEscapeTest() throws {
         let controller = ApplicationExceptionsWindowController(rules: { [:] }, save: { _, _ in })
         var returned = false
         controller.showWindow(activeID: nil, returningTo: { returned = true })
         guard let window = controller.window else { throw NSError(domain: "Missing exceptions window", code: 1) }
         defer { window.orderOut(nil) }
+        let size = window.contentRect(forFrameRect: window.frame).size
+        try TextShortcutEditorSheetController.require(size == NSSize(width: 690, height: 390),
+            "The default Exceptions window should retain its original size, got \(size)")
         try TextShortcutEditorSheetController.require(window.firstResponder === window,
             "Exceptions should open without focusing a control")
         let escape = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
@@ -548,7 +670,10 @@ extension ApplicationExceptionsWindowController {
         app.finishLaunching()
         do {
             try TextToolsMenuController.runSelectionTests()
+            try ApplicationExceptionsWindowController.runRuleLabelTests()
             try ApplicationExceptionsWindowController.runEscapeTest()
+            try ApplicationExceptionsWindowController.runAdditionalRowsTest()
+            try ApplicationExceptionsWindowController.runOverflowTest()
             try TextShortcutEditorSheetController.runKeyboardTests()
             try TextShortcutEditorSheetController.runInlineConflictTests()
             try TextShortcutEditorSheetController.runRelatedAssignmentsTests()

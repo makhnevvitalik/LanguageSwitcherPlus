@@ -12,6 +12,7 @@ import LanguageSwitcherPlusEdition
 @MainActor
 enum AppCompositionRoot {
     static let identity = PlusEdition.identity
+    static let ruleLabels = ApplicationRuleLabels()
 
     static func makeReleaseChecker(identity: AppIdentity) -> GitHubReleaseChecker {
         GitHubReleaseChecker(apiURL: identity.latestReleaseAPIURL, releaseURL: identity.latestReleaseURL,
@@ -25,6 +26,14 @@ enum AppCompositionRoot {
                                certificateSHA1: "3AF07A5944D14514E7D9D4DA5CE5BCF6047EC86C",
                                certificateSHA256: "EEA9FE276ACB9D634A34F6E193556B0004A8F65F6065DC3A7BFC8452650CEF68",
                                quit: quit)
+    }
+
+    static func makeExceptionsWindowController(appController: AppController) -> ApplicationExceptionsWindowController {
+        ApplicationExceptionsWindowController(
+            rules: { [weak appController] in appController?.applicationRules ?? [:] },
+            save: { [weak appController] rule, id in appController?.setApplicationRule(rule, for: id) },
+            ruleLabels: ruleLabels
+        )
     }
 
     static func makeAppController() -> AppController {

@@ -7,6 +7,108 @@ import LanguageSwitcherDomain
 import XCTest
 
 final class TrackedTextEventEditorTests: XCTestCase {
+    func testWriterGetsExactLastWordAndCommitsOnlyAfterConfirmation() {
+        let writer = PendingWriter()
+        let fixture = Fixture(text: "first straße  ")
+        let conversion = TextTransformation(text: "STRASSE", targetInputSourceID: "en")
+        var result: TextReplacementResult?
+        XCTAssertTrue(fixture.editor.replaceTrackedText(
+            scope: .lastWord, using: writer, transform: { $0 == "straße" ? conversion : nil }, completion: { result = $0 }
+        ))
+
+        XCTAssertEqual(writer.original, "straße  ")
+        XCTAssertEqual(writer.replacement, "STRASSE  ")
+        XCTAssertEqual(writer.isCurrent?(), true)
+        XCTAssertTrue(fixture.editor.isBusy)
+        XCTAssertFalse(fixture.editor.replaceTrackedText(
+            scope: .lastWord, transform: { _ in nil }, completion: { _ in XCTFail("Already busy") }
+        ))
+        XCTAssertNil(result)
+        XCTAssertEqual(fixture.buffer.snapshot(for: "editor")?.text, "first straße  ")
+        writer.finish?(true)
+        XCTAssertEqual(result, .replaced(conversion))
+        XCTAssertFalse(fixture.editor.isBusy)
+        XCTAssertEqual(fixture.buffer.snapshot(for: "editor")?.text, "first STRASSE  ")
+        XCTAssertTrue(fixture.eventReplacer.calls.isEmpty)
+    }
+
+    func testWriterGetsEntireTypedRangeEvenWhenBackspaceWouldSplitACharacter() {
+        let writer = PendingWriter()
+        let fixture = Fixture(text: "one 👩‍💻 two")
+        var result: TextReplacementResult?
+        XCTAssertTrue(fixture.editor.replaceTrackedText(
+            scope: .typedText, using: writer, transform: { TextTransformation(text: $0.uppercased()) }, completion: { result = $0 }
+        ))
+        XCTAssertEqual(writer.original, "one 👩‍💻 two")
+        XCTAssertEqual(writer.replacement, "ONE 👩‍💻 TWO")
+        writer.finish?(true)
+        XCTAssertEqual(result, .replaced(TextTransformation(text: "ONE 👩‍💻 TWO")))
+        XCTAssertEqual(fixture.buffer.snapshot(for: "editor")?.text, "ONE 👩‍💻 TWO")
+        XCTAssertTrue(fixture.eventReplacer.calls.isEmpty)
+    }
+
+    func testUnconfirmedWriteDoesNotRetryWithKeystrokesOrKeepStaleText() {
+        let writer = PendingWriter()
+        let fixture = Fixture(text: "one")
+        var result: TextReplacementResult?
+        XCTAssertTrue(fixture.editor.replaceTrackedText(
+            scope: .typedText, using: writer, transform: { TextTransformation(text: $0.uppercased()) }, completion: { result = $0 }
+        ))
+        writer.finish?(false)
+        XCTAssertEqual(result, .failed)
+        XCTAssertFalse(fixture.editor.isBusy)
+        XCTAssertNil(fixture.buffer.snapshot(for: "editor"))
+        XCTAssertTrue(fixture.eventReplacer.calls.isEmpty)
+    }
+
+    func testWriterCannotCommitAfterTargetChangesOrOverwriteFreshTyping() {
+        let writer = PendingWriter()
+        let fixture = Fixture(text: "one")
+        var result: TextReplacementResult?
+        XCTAssertTrue(fixture.editor.replaceTrackedText(
+            scope: .typedText, using: writer, transform: { TextTransformation(text: $0.uppercased()) }, completion: { result = $0 }
+        ))
+        fixture.applicationProvider.applicationID = "other"
+        XCTAssertEqual(writer.isCurrent?(), false)
+        fixture.applicationProvider.applicationID = "editor"
+        fixture.contextTracker.recordInteraction()
+        XCTAssertEqual(writer.isCurrent?(), false)
+        fixture.buffer.recordPrintableText("x", applicationID: "editor")
+        writer.finish?(true)
+        XCTAssertEqual(result, .contextChanged)
+        XCTAssertEqual(fixture.buffer.snapshot(for: "editor")?.text, "x")
+        XCTAssertFalse(fixture.editor.isBusy)
+    }
+
+    func testFailedVerificationPreventsBothKindsOfWrite() {
+        let writer = PendingWriter()
+        let fixture = Fixture(text: "one  ") { _ in false }
+        var result: TextReplacementResult?
+        XCTAssertTrue(fixture.editor.replaceTrackedText(
+            scope: .lastWord, using: writer, transform: { TextTransformation(text: $0.uppercased()) }, completion: { result = $0 }
+        ))
+        XCTAssertEqual(result, .contextChanged)
+        XCTAssertNil(writer.original)
+        XCTAssertTrue(fixture.eventReplacer.calls.isEmpty)
+    }
+
+    func testWriterOnlyAppliesToOneOperation() {
+        let writer = PendingWriter()
+        let fixture = Fixture(text: "word")
+        var results: [TextReplacementResult] = []
+        XCTAssertTrue(fixture.editor.replaceTrackedText(
+            scope: .typedText, using: writer, transform: { _ in TextTransformation(text: "WORD") },
+            completion: { results.append($0) }
+        ))
+        writer.finish?(true)
+        XCTAssertTrue(fixture.editor.replaceTrackedText(
+            scope: .typedText, transform: { TextTransformation(text: $0.lowercased()) },
+            completion: { results.append($0) }
+        ))
+        XCTAssertEqual(fixture.eventReplacer.calls, [.init(deleteCount: 4, text: "word")])
+        XCTAssertEqual(results, [.replaced(TextTransformation(text: "WORD")), .replaced(TextTransformation(text: "word"))])
+    }
+
     func testVerifiesWholeReplacementIncludingTrailingWhitespaceBeforeDeleting() {
         for matches in [false, true] {
             let fixture = Fixture(text: "first word  ") { original in
@@ -322,6 +424,23 @@ private final class Fixture {
             eventReplacer: eventReplacer,
             matchesTextBeforeCursor: matchesTextBeforeCursor
         )
+    }
+}
+
+private final class PendingWriter: TextBeforeCursorWriting {
+    var original: String?
+    var replacement: String?
+    var isCurrent: (() -> Bool)?
+    var finish: ((Bool) -> Void)?
+
+    func replaceTextBeforeCursor(
+        _ original: String, with replacement: String,
+        isContextCurrent: @escaping () -> Bool, completion: @escaping (Bool) -> Void
+    ) {
+        self.original = original
+        self.replacement = replacement
+        isCurrent = isContextCurrent
+        finish = completion
     }
 }
 

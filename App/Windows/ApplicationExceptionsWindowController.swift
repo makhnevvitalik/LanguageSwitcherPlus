@@ -9,15 +9,26 @@ import LanguageSwitcherMacOS
 
 @MainActor
 final class ApplicationExceptionsWindowController: NSObject, NSWindowDelegate {
-    private let rules: () -> [String: ApplicationKeyboardRules]
-    private let save: (ApplicationKeyboardRules?, String) -> Void
+    private let makeHost: (String?, NSWindow) -> NSViewController
     private var window: NSWindow?
     private var returnToSource: (() -> Void)?
 
-    init(rules: @escaping () -> [String: ApplicationKeyboardRules],
-         save: @escaping (ApplicationKeyboardRules?, String) -> Void) {
-        self.rules = rules
-        self.save = save
+    init<Rows: View>(
+        rules: @escaping () -> [String: ApplicationKeyboardRules],
+        save: @escaping (ApplicationKeyboardRules?, String) -> Void,
+        ruleLabels: ApplicationRuleLabels = ApplicationRuleLabels(),
+        @ViewBuilder additionalRows: @escaping (String) -> Rows = { _ in EmptyView() }
+    ) {
+        makeHost = { activeID, window in
+            let availableHeight = (window.screen ?? NSScreen.main).map {
+                window.contentRect(forFrameRect: $0.visibleFrame).height
+            }
+            return NSHostingController(rootView: ApplicationExceptionsView(
+                rules: rules(), activeID: activeID, maximumHeight: availableHeight, save: save,
+                done: { [weak window] in window?.performClose(nil) },
+                ruleLabels: ruleLabels, additionalRows: additionalRows
+            ))
+        }
     }
 
     func showWindow(activeID: String?, returningTo source: (() -> Void)?) {
@@ -25,16 +36,13 @@ final class ApplicationExceptionsWindowController: NSObject, NSWindowDelegate {
         if let window {
             window.makeKeyAndOrderFront(nil)
         } else {
-            let content = ApplicationExceptionsView(
-                rules: rules(), activeID: activeID, save: save,
-                done: { [weak self] in self?.window?.performClose(nil) }
-            )
-            let host = NSHostingController(rootView: content)
             let window = AppStyle.SettingsWindow(
-                contentRect: NSRect(origin: .zero, size: host.view.fittingSize),
+                contentRect: .zero,
                 styleMask: [.titled, .closable], backing: .buffered, defer: false
             )
+            let host = makeHost(activeID, window)
             window.contentViewController = host
+            window.setContentSize(host.view.fittingSize)
             window.closesOnEscape = true
             window.title = localized("Exceptions")
             window.isReleasedWhenClosed = false
@@ -44,6 +52,13 @@ final class ApplicationExceptionsWindowController: NSObject, NSWindowDelegate {
             AppStyle.showWithoutInitialControlFocus(window)
         }
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        // SwiftUI keeps the top edge fixed when the selected app has more settings.
+        guard let window, window.isVisible, let screen = window.screen,
+              window.frame.minY < screen.visibleFrame.minY else { return }
+        window.setFrameOrigin(NSPoint(x: window.frame.minX, y: screen.visibleFrame.minY))
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -58,20 +73,27 @@ final class ApplicationExceptionsWindowController: NSObject, NSWindowDelegate {
 }
 
 @MainActor
-struct ApplicationExceptionsView: View {
+struct ApplicationExceptionsView<Rows: View>: View {
     private let activeID: String?
+    private let maximumHeight: CGFloat?
     private let save: (ApplicationKeyboardRules?, String) -> Void
     private let done: () -> Void
+    private let ruleLabels: ApplicationRuleLabels
+    private let additionalRows: (String) -> Rows
     @State private var applications: [RuleApplication]
     @State private var rules: [String: ApplicationKeyboardRules]
     @State private var selection: String?
     @State private var adding = false
 
-    init(rules: [String: ApplicationKeyboardRules], activeID: String?,
-         save: @escaping (ApplicationKeyboardRules?, String) -> Void, done: @escaping () -> Void) {
+    init(rules: [String: ApplicationKeyboardRules], activeID: String?, maximumHeight: CGFloat?,
+         save: @escaping (ApplicationKeyboardRules?, String) -> Void, done: @escaping () -> Void,
+         ruleLabels: ApplicationRuleLabels, additionalRows: @escaping (String) -> Rows) {
         self.activeID = activeID
+        self.maximumHeight = maximumHeight
         self.save = save
         self.done = done
+        self.ruleLabels = ruleLabels
+        self.additionalRows = additionalRows
         let apps = rules.keys.map(RuleApplication.init(bundleID:)).sorted {
             $0.name.localizedStandardCompare($1.name) == .orderedAscending
         }
@@ -86,7 +108,13 @@ struct ApplicationExceptionsView: View {
             Divider()
             VStack(alignment: .leading, spacing: AppStyle.Layout.cardSpacing) {
                 if let app = applications.first(where: { $0.id == selection }), let rule = rules[app.id] {
-                    detail(app, rule: rule)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: AppStyle.Layout.cardSpacing) {
+                            detail(app, rule: rule)
+                        }
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .id(app.id)
                 } else {
                     ContentUnavailableView(
                         localized("No exceptions yet"), systemImage: "macwindow",
@@ -113,7 +141,9 @@ struct ApplicationExceptionsView: View {
         }
         .controlSize(.small)
         .font(Font(AppStyle.Font.body))
-        .frame(width: 690, height: 390)
+        .frame(width: 690)
+        .frame(minHeight: min(390, maximumHeight ?? 390), maxHeight: maximumHeight)
+        .fixedSize(horizontal: false, vertical: true)
         .background(Color(nsColor: .underPageBackgroundColor))
         .sheet(isPresented: $adding) {
             ApplicationPicker(activeID: activeID, excluded: Set(rules.keys), add: add)
@@ -134,9 +164,11 @@ struct ApplicationExceptionsView: View {
                         ApplicationIcon(app: app, size: 32)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(app.name).font(Font(AppStyle.Font.emphasizedBody))
-                            Text(status(app.id))
-                                .font(Font(AppStyle.Font.supportingText))
-                                .foregroundStyle(selection == app.id ? Color.primary : Color(nsColor: AppStyle.Color.stateDetailText))
+                            if let rule = rules[app.id] {
+                                Text(ruleLabels.subtitle(for: app.id, rule: rule))
+                                    .font(Font(AppStyle.Font.supportingText))
+                                    .foregroundStyle(selection == app.id ? Color.primary : Color(nsColor: AppStyle.Color.stateDetailText))
+                            }
                         }
                         .lineLimit(1)
                     }
@@ -160,14 +192,6 @@ struct ApplicationExceptionsView: View {
         .background(.bar)
     }
 
-    private func status(_ id: String) -> String {
-        switch rules[id]?.mode {
-        case .panelOnly: localized("Panel only")
-        case .custom: localized("Custom settings")
-        default: localized("Global settings")
-        }
-    }
-
     @ViewBuilder private func detail(_ app: RuleApplication, rule: ApplicationKeyboardRules) -> some View {
         HStack(spacing: AppStyle.Layout.headerItemSpacing) {
             ApplicationIcon(app: app, size: 40)
@@ -175,24 +199,26 @@ struct ApplicationExceptionsView: View {
         }
         .padding(.bottom, 4)
         switchRow(app.id, \.enabled, localized("Handle key presses"),
-                  detail: localized("Panel commands are always available."))
+                  detail: localized("Menu commands are always available."))
             .background(Color(nsColor: AppStyle.Color.cardBackground),
                         in: RoundedRectangle(cornerRadius: AppStyle.Layout.cardCornerRadius))
-        Group {
-            PanelCard(title: localized("Keyboard switching"), symbol: "keyboard") {
-                switchRow(app.id, \.fn, localized("Press Fn / Globe"))
-                Divider()
-                switchRow(app.id, \.command, localized("Press Command ⌘"))
-            }
-            PanelCard(title: localized("Text actions"), symbol: "wand.and.stars") {
-                switchRow(app.id, \.textShortcuts, localized("Keyboard shortcuts"),
-                          detail: rule.enabled && !rule.textShortcuts
-                            ? localizedFormat("%@ handles these shortcuts", app.name)
-                            : localized("Layout conversion and case changes"))
-            }
+        PanelCard(title: localized("Keyboard switching"), symbol: "keyboard") {
+            switchRow(app.id, \.fn, localized("Press Fn / Globe"))
+            Divider()
+            switchRow(app.id, \.command, localized("Press Command ⌘"))
         }
         .disabled(!rule.enabled)
         .foregroundStyle(rule.enabled ? Color.primary : Color.secondary)
+        PanelCard(title: localized("Text actions"), symbol: "wand.and.stars") {
+            switchRow(app.id, \.textShortcuts, localized("Keyboard shortcuts"),
+                      detail: rule.enabled && !rule.textShortcuts
+                        ? localizedFormat("%@ handles these shortcuts", app.name)
+                        : localized("Layout conversion and case changes"))
+                .disabled(!rule.enabled)
+                .foregroundStyle(rule.enabled ? Color.primary : Color.secondary)
+            // Panel actions stay available when keyboard processing is disabled.
+            additionalRows(app.id)
+        }
     }
 
     private func switchRow(_ id: String, _ key: WritableKeyPath<ApplicationKeyboardRules, Bool>,

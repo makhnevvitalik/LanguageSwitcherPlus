@@ -15,6 +15,8 @@ final class ApplicationCoordinator: NSObject {
 
     private let identity: AppIdentity
     private let appController: AppController
+    private let exceptionsWindowController: ApplicationExceptionsWindowController
+    private let ruleLabels: ApplicationRuleLabels
     private let languageStore: AppLanguageStore
     private let updateChecker: GitHubReleaseChecker
     private let makeUpdateInstaller: (@escaping () -> Void) -> ReleaseUpdateInstaller
@@ -42,12 +44,16 @@ final class ApplicationCoordinator: NSObject {
     init(
         identity: AppIdentity,
         appController: AppController,
+        exceptionsWindowController: ApplicationExceptionsWindowController,
+        ruleLabels: ApplicationRuleLabels,
         languageStore: AppLanguageStore,
         updateChecker: GitHubReleaseChecker,
         makeUpdateInstaller: @escaping (@escaping () -> Void) -> ReleaseUpdateInstaller
     ) {
         self.identity = identity
         self.appController = appController
+        self.exceptionsWindowController = exceptionsWindowController
+        self.ruleLabels = ruleLabels
         self.languageStore = languageStore
         self.updateChecker = updateChecker
         self.makeUpdateInstaller = makeUpdateInstaller
@@ -227,17 +233,15 @@ final class ApplicationCoordinator: NSObject {
             },
             textToolsController: textTools,
             keyboardSwitchingController: keyboardSwitching,
-            exceptionsWindowController: ApplicationExceptionsWindowController(
-                rules: { [weak appController] in appController?.applicationRules ?? [:] },
-                save: { [weak appController] rule, id in appController?.setApplicationRule(rule, for: id) }
-            ),
+            exceptionsWindowController: exceptionsWindowController,
             aboutWindowController: AboutWindowController(identity: identity, updates: updateChecker, installer: updateInstaller),
             updates: updateChecker,
-            currentState: { [weak self] in
+            currentState: { [weak self, ruleLabels] in
                 StatusMenuState(
                     monitoringWarning: self?.keyboardMonitoringWarning,
                     launchAtLogin: LaunchAtLogin.state,
-                    applicationRules: self?.appController.applicationRules ?? [:]
+                    applicationRules: self?.appController.applicationRules ?? [:],
+                    ruleLabels: ruleLabels
                 )
             },
             onResumeKeyboardSwitching: { [weak self] in
