@@ -72,6 +72,7 @@ enum AppCompositionRoot {
                 selectionStore: inputSourceSelectionStore,
                 activator: inputSourceActivator
             ),
+            applicationRulesStore: UserDefaultsApplicationRulesStore(),
             keyboardPreferences: UserDefaultsKeyboardSwitchingPreferences(),
             modifierTapPreferences: UserDefaultsModifierTapPreferences(),
             textShortcutTimingPreferences: UserDefaultsTextShortcutTimingPreferences(),

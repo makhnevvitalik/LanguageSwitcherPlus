@@ -15,6 +15,7 @@ final class AppController {
     private let inputSourceSelectionStore: UserDefaultsInputSourceSelectionStore
     private let updateInputSourceSelection: UpdateInputSourceSelection
     private let switchInputSource: SwitchToNextInputSource
+    private let applicationRulesStore: UserDefaultsApplicationRulesStore
     private let keyboardPreferences: UserDefaultsKeyboardSwitchingPreferences
     private let modifierTapPreferences: UserDefaultsModifierTapPreferences
     private let textShortcutTimingPreferences: UserDefaultsTextShortcutTimingPreferences
@@ -39,6 +40,7 @@ final class AppController {
         inputSourceSelectionStore: UserDefaultsInputSourceSelectionStore,
         updateInputSourceSelection: UpdateInputSourceSelection,
         switchInputSource: SwitchToNextInputSource,
+        applicationRulesStore: UserDefaultsApplicationRulesStore,
         keyboardPreferences: UserDefaultsKeyboardSwitchingPreferences,
         modifierTapPreferences: UserDefaultsModifierTapPreferences,
         textShortcutTimingPreferences: UserDefaultsTextShortcutTimingPreferences,
@@ -56,6 +58,7 @@ final class AppController {
         self.inputSourceSelectionStore = inputSourceSelectionStore
         self.updateInputSourceSelection = updateInputSourceSelection
         self.switchInputSource = switchInputSource
+        self.applicationRulesStore = applicationRulesStore
         self.keyboardPreferences = keyboardPreferences
         self.modifierTapPreferences = modifierTapPreferences
         self.textShortcutTimingPreferences = textShortcutTimingPreferences
@@ -80,6 +83,15 @@ final class AppController {
 
     var textShortcutInterception: TextShortcutInterception {
         keyboardMonitor?.textShortcutInterception ?? .inactive
+    }
+
+    var applicationRules: [String: ApplicationKeyboardRules] {
+        applicationRulesStore.rules
+    }
+
+    func setApplicationRule(_ rule: ApplicationKeyboardRules?, for bundleID: String) {
+        applicationRulesStore.set(rule, for: bundleID)
+        keyboardMonitor?.updateApplicationRules(applicationRules)
     }
 
     var availableInputSources: [InputSource] {
@@ -272,16 +284,24 @@ final class AppController {
             : []
     }
 
-    func performMenuTextAction(_ action: TextAction) {
-        performTextAction(action, scope: .selectionOnly)
+    var conversionSources: [InputSource] { performTextActionUseCase.conversionSources }
+
+    func supportsConversion(_ source: InputSource) -> Bool {
+        performTextActionUseCase.supportsConversion(source)
     }
 
-    private func performTextAction(_ action: TextAction, scope: TextConversionScope? = nil) {
+    func performMenuTextAction(_ action: TextAction, targetInputSourceID: String?) {
+        performTextAction(action, scope: .selectionOnly, targetInputSourceID: targetInputSourceID)
+    }
+
+    private func performTextAction(
+        _ action: TextAction, scope: TextConversionScope? = nil, targetInputSourceID: String? = nil
+    ) {
         guard accessibilityPermission.isAllowed else {
             onAccessibilityUnavailable?()
             return
         }
-        performTextActionUseCase.execute(action, scope: scope) { result in
+        performTextActionUseCase.execute(action, scope: scope, targetInputSourceID: targetInputSourceID) { result in
 #if INTERNAL_BUILD
             TextActionDebugJournal.recordResult(String(describing: result))
 #endif
@@ -332,6 +352,7 @@ final class AppController {
             accessibilityPermission: accessibilityPermission,
             onInterceptionChanged: { [weak self] in self?.onInputMonitoringStateChanged?() }
         )
+        monitor.updateApplicationRules(applicationRules)
         keyboardMonitor = monitor
         guard monitor.start() else {
             stopKeyboardMonitoring()

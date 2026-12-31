@@ -43,6 +43,14 @@ extension TextShortcutEditorSheetController {
                     "Only the focused capture area may record shortcuts")
 
         try require(window.makeFirstResponder(editor.captureBox), "Capture area must accept keyboard focus")
+        let staggered: [(UInt16, NSEvent.ModifierFlags)] = [
+            (56, .shift), (58, [.shift, .option]), (58, .shift),
+            (59, [.shift, .control]), (59, .shift), (56, [])
+        ]
+        for (key, flags) in staggered {
+            editor.handleFlagsChanged(keyEvent(.flagsChanged, key: key, flags: flags, window: window))
+        }
+        try require(editor.draft == nil, "Non-overlapping modifiers must not record a triple shortcut")
         let nextCapture = ShortcutCaptureBox(frame: NSRect(x: 1, y: 1, width: 5, height: 5))
         window.contentView!.addSubview(nextCapture)
         let originalNext = editor.captureBox.nextKeyView
@@ -510,12 +518,37 @@ extension TextShortcutSettingsWindowController {
     }
 }
 
+extension ApplicationExceptionsWindowController {
+    static func runEscapeTest() throws {
+        let controller = ApplicationExceptionsWindowController(rules: { [:] }, save: { _, _ in })
+        var returned = false
+        controller.showWindow(activeID: nil, returningTo: { returned = true })
+        guard let window = controller.window else { throw NSError(domain: "Missing exceptions window", code: 1) }
+        defer { window.orderOut(nil) }
+        try TextShortcutEditorSheetController.require(window.firstResponder === window,
+            "Exceptions should open without focusing a control")
+        let escape = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)!
+        window.sendEvent(escape)
+        let deadline = Date().addingTimeInterval(1)
+        while !returned && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        try TextShortcutEditorSheetController.require(!window.isVisible && returned,
+            "Esc must close Exceptions and return to the source before the first Tab")
+        print("PASS: Escape in a freshly opened exceptions window")
+    }
+}
+
 @main struct ShortcutEditorKeyboardTests {
     @MainActor static func main() {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
         app.finishLaunching()
         do {
+            try TextToolsMenuController.runSelectionTests()
+            try ApplicationExceptionsWindowController.runEscapeTest()
             try TextShortcutEditorSheetController.runKeyboardTests()
             try TextShortcutEditorSheetController.runInlineConflictTests()
             try TextShortcutEditorSheetController.runRelatedAssignmentsTests()

@@ -1,6 +1,20 @@
 // SPDX-FileCopyrightText: 2026 Vitalik Makhnev
 // SPDX-License-Identifier: MIT AND LicenseRef-Commons-Clause-1.0
 
+/// A chord is complete only if all keys seen during the gesture were down together.
+public struct SimultaneousKeys<Keys: SetAlgebra> {
+    public private(set) var keys = Keys()
+    public private(set) var isComplete = false
+
+    public init() {}
+
+    public mutating func record(_ active: Keys) {
+        if !active.isSubset(of: keys) { isComplete = false }
+        keys.formUnion(active)
+        if active == keys { isComplete = true }
+    }
+}
+
 public struct KeyModifiers: OptionSet, Codable, Hashable, Sendable {
     public let rawValue: UInt64
 

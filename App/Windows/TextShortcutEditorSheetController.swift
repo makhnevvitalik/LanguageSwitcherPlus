@@ -43,7 +43,7 @@ final class TextShortcutEditorSheetController: NSObject, NSWindowDelegate {
     private var sheetWindow: NSWindow?
     private weak var parentWindow: NSWindow?
     private var eventMonitor: Any?
-    private var classicModifierCandidate: KeyModifiers = []
+    private var classicModifierCandidate = SimultaneousKeys<KeyModifiers>()
     private var pendingHoldKey: (held: KeyModifiers, key: TextShortcutKey)?
     private var discardingFnModifiers = false
     private var didFinish = false
@@ -380,16 +380,20 @@ final class TextShortcutEditorSheetController: NSObject, NSWindowDelegate {
         switch selectedKind {
         case .once, .repeatTwice:
             if isDown {
-                classicModifierCandidate.formUnion(active)
+                classicModifierCandidate.record(active)
                 showCapture(
-                    KeyChordFormatter.modifierSymbols(for: classicModifierCandidate),
+                    KeyChordFormatter.modifierSymbols(for: active),
                     hint: localized("Release the keys to record")
                 )
-            } else if active.isEmpty, !classicModifierCandidate.isEmpty {
+            } else if active.isEmpty, !classicModifierCandidate.keys.isEmpty {
                 let captured = classicModifierCandidate
                 resetCaptureState()
+                guard captured.isComplete else {
+                    refresh()
+                    return
+                }
                 setDraft(classicShortcut(TextShortcutChord(
-                    modifiers: captured,
+                    modifiers: captured.keys,
                     functionKey: nil
                 )))
             }
@@ -496,7 +500,7 @@ final class TextShortcutEditorSheetController: NSObject, NSWindowDelegate {
     }
 
     private func resetCaptureState() {
-        classicModifierCandidate = []
+        classicModifierCandidate = SimultaneousKeys()
         pendingHoldKey = nil
     }
 

@@ -146,18 +146,21 @@ public final class TrackedTextEventEditor: TrackedTextReplacing {
             return true
         }
 
-        return eventReplacer.replaceSuffix(
+        buffer.beginReplacement(of: snapshot)
+        let accepted = eventReplacer.replaceSuffix(
             deleting: deletedCharacterCount,
             with: replacementInputs
         ) { [weak self] succeeded in
             guard let self else { return }
+            self.buffer.endReplacement(of: snapshot)
+            guard self.contextTracker.isCurrent(contextGeneration),
+                  self.applicationProvider.applicationID == applicationID,
+                  self.buffer.isCurrent(snapshot) else {
+                if self.buffer.isCurrent(snapshot) { self.buffer.invalidate() }
+                completion(.contextChanged)
+                return
+            }
             guard succeeded else {
-                if !self.contextTracker.isCurrent(contextGeneration)
-                    || self.applicationProvider.applicationID != applicationID {
-                    if self.buffer.isCurrent(snapshot) { self.buffer.invalidate() }
-                    completion(.contextChanged)
-                    return
-                }
                 self.record("replace.send.failed")
                 completion(.failed)
                 return
@@ -173,6 +176,8 @@ public final class TrackedTextEventEditor: TrackedTextReplacing {
             )
             completion(.replaced(transformation))
         }
+        if !accepted { buffer.endReplacement(of: snapshot) }
+        return accepted
     }
 
     private func makeReplacementInputs(

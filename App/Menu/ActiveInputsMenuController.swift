@@ -14,6 +14,7 @@ final class ActiveInputsMenuController: NSObject {
     }
 
     private let inputSources: () -> [InputSource]
+    private let supportsConversion: (InputSource) -> Bool
     private let isSelected: (InputSource) -> Bool
     private let setSelected: (InputSource, Bool) -> InputSourceSelectionUpdateResult
     private let summary = NSStackView()
@@ -29,10 +30,12 @@ final class ActiveInputsMenuController: NSObject {
 
     init(
         inputSources: @escaping () -> [InputSource],
+        supportsConversion: @escaping (InputSource) -> Bool,
         isSelected: @escaping (InputSource) -> Bool,
         setSelected: @escaping (InputSource, Bool) -> InputSourceSelectionUpdateResult
     ) {
         self.inputSources = inputSources
+        self.supportsConversion = supportsConversion
         self.isSelected = isSelected
         self.setSelected = setSelected
 
@@ -166,7 +169,6 @@ final class ActiveInputsMenuController: NSObject {
             action: #selector(toggleInputSource(_:))
         )
         button.tag = index
-        button.toolTip = source.displayName
         MenuCardLayout.configureCompactControl(button)
         button.setAccessibilityRole(.checkBox)
         updateInputButton(button, for: source)
@@ -174,6 +176,10 @@ final class ActiveInputsMenuController: NSObject {
     }
 
     private func updateInputButton(_ button: CompactSelectionButton, for source: InputSource) {
+        let hint = supportsConversion(source) ? nil : localized("Text conversion is unavailable for this layout.")
+        button.toolTip = [source.displayName, hint].compactMap { $0 }.joined(separator: "\n")
+        button.setAccessibilityLabel(source.displayName)
+        button.setAccessibilityHelp(hint)
         let selected = isSelected(source)
         button.updateSelection(title: inputCode(for: source), isSelected: selected)
         button.setAccessibilityValue(selected)

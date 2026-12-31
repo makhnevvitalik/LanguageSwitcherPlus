@@ -7,10 +7,14 @@ import Foundation
 import LanguageSwitcherDomain
 
 @MainActor
-final class TextToolsMenuController: NSObject, NSMenuDelegate {
+final class TextToolsMenuController: NSObject, NSMenuDelegate, ObservableObject {
     private let isBusy: () -> Bool
     private let isActionAvailable: (TextAction) -> Bool
-    private let performAction: (TextAction) -> Void
+    private let conversionSources: () -> [InputSource]
+    private let performAction: (TextAction, String?) -> Void
+    @Published private var sources: [InputSource] = []
+    private let convertButton = NSButton()
+    private let convertMenu = NSPopUpButton(frame: .zero, pullsDown: true)
     private let currentScope: () -> TextConversionScope
     private let setScope: (TextConversionScope) -> Void
     private let configureShortcuts: (NSButton) -> Void
@@ -24,7 +28,7 @@ final class TextToolsMenuController: NSObject, NSMenuDelegate {
     private let intervalButton = NSPopUpButton(frame: .zero, pullsDown: false)
 
     var onWillPerformAction: (() -> Void)?
-    var allowsCaseActions = true
+    var canActOnSelection: () -> Bool = { false }
     private lazy var configureButton: NSButton = {
         let button = NSButton(title: localized("Configure…"), target: self, action: #selector(showShortcutSettings(_:)))
         AppStyle.configureCompactButton(button)
@@ -34,15 +38,32 @@ final class TextToolsMenuController: NSObject, NSMenuDelegate {
     func content(isPanel: Bool) -> some View {
         PanelCard(title: localized("Text actions"), symbol: "wand.and.stars") {
             if isPanel {
-                PanelRow(title: localized("Change case")) { PanelNativeControl(view: changeCaseButton) }
+                PanelRow(title: localized("Selection")) {
+                    HStack(spacing: MenuCardLayout.compactControlSpacing) {
+                        if sources.count > 2 {
+                            PanelNativeControl(view: convertMenu)
+                        } else {
+                            PanelNativeControl(view: convertButton).disabled(sources.count < 2)
+                        }
+                        PanelNativeControl(view: changeCaseButton)
+                    }
+                }
+                if sources.count < 2 {
+                    Text(localized("Select two supported layouts."))
+                        .font(Font(AppStyle.Font.supportingText))
+                        .foregroundStyle(Color(nsColor: AppStyle.Color.stateDetailText))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, AppStyle.Layout.cardInset)
+                        .padding(.bottom, AppStyle.Layout.cardSpacing)
+                }
             } else {
-                PanelRow(title: localized("Change case"),
-                    detail: localized("Select text in another app. Use the menu bar icon to choose a case, or press your assigned shortcut.")) {
+                PanelRow(title: localized("Selection"),
+                    detail: localized("Select text in another app and use the menu bar icon to convert its layout or change its case. You can also use an assigned shortcut.")) {
                     EmptyView()
                 }
             }
             Divider()
-            PanelRow(title: localized("Apply to")) { PanelNativeControl(view: scopeButton) }
+            PanelRow(title: localized("Apply shortcut to")) { PanelNativeControl(view: scopeButton) }
             Divider()
             PanelRow(title: localized("Shortcuts")) {
                 PanelNativeControl(view: configureButton)
@@ -57,7 +78,8 @@ final class TextToolsMenuController: NSObject, NSMenuDelegate {
     init(
         isBusy: @escaping () -> Bool,
         isActionAvailable: @escaping (TextAction) -> Bool,
-        performAction: @escaping (TextAction) -> Void,
+        conversionSources: @escaping () -> [InputSource],
+        performAction: @escaping (TextAction, String?) -> Void,
         currentScope: @escaping () -> TextConversionScope,
         setScope: @escaping (TextConversionScope) -> Void,
         configureShortcuts: @escaping (NSButton) -> Void,
@@ -68,6 +90,7 @@ final class TextToolsMenuController: NSObject, NSMenuDelegate {
     ) {
         self.isBusy = isBusy
         self.isActionAvailable = isActionAvailable
+        self.conversionSources = conversionSources
         self.performAction = performAction
         self.currentScope = currentScope
         self.setScope = setScope
@@ -81,12 +104,44 @@ final class TextToolsMenuController: NSObject, NSMenuDelegate {
     }
 
     func refresh() {
+        refreshConversionSources()
         scopeButton.selectItem(at: scopeButton.indexOfItem(withRepresentedObject: currentScope().rawValue))
         scopeButton.toolTip = scopeButton.selectedItem?.toolTip
         intervalButton.selectItem(at: intervalButton.indexOfItem(withRepresentedObject: currentMultiPressInterval()))
     }
 
+    private func refreshConversionSources() {
+        let available = conversionSources()
+        guard available != sources else { return }
+        sources = available
+        guard available.count > 2 else { return }
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.addItem(withTitle: localized("Convert Layout"), action: nil, keyEquivalent: "")
+        let automatic = menu.addItem(withTitle: localized("Automatically"), action: #selector(convert(_:)), keyEquivalent: "")
+        automatic.target = self
+        menu.addItem(.separator())
+        let targets = available.sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
+        for source in targets {
+            let item = menu.addItem(withTitle: source.displayName, action: #selector(convert(_:)), keyEquivalent: "")
+            item.representedObject = source.id
+            item.target = self
+        }
+        convertMenu.menu = menu
+    }
+
+    @objc private func convert(_ sender: Any?) {
+        let target = (sender as? NSMenuItem)?.representedObject as? String
+        runSelectionAction(.convertToNextLayout, targetID: target)
+    }
+
     private func configureControls() {
+        convertButton.title = localized("Fix layout")
+        convertButton.target = self
+        convertButton.action = #selector(convert(_:))
+        AppStyle.configureCompactButton(convertButton)
+        MenuCardLayout.configurePopUpControl(convertMenu)
+        convertMenu.setAccessibilityLabel(localized("Convert Layout"))
         MenuCardLayout.configurePopUpControl(changeCaseButton)
         changeCaseButton.toolTip = localized("Change the letter case of selected text.")
         changeCaseButton.target = self
@@ -94,7 +149,7 @@ final class TextToolsMenuController: NSObject, NSMenuDelegate {
         configureCaseMenu()
 
         MenuCardLayout.configurePopUpControl(scopeButton)
-        scopeButton.setAccessibilityLabel(localized("Apply to"))
+        scopeButton.setAccessibilityLabel(localized("Apply shortcut to"))
         scopeButton.target = self
         scopeButton.action = #selector(selectScope(_:))
         configureScopeOptions()
@@ -134,7 +189,7 @@ final class TextToolsMenuController: NSObject, NSMenuDelegate {
         menu.delegate = self
         menu.autoenablesItems = false
         menu.addItem(NSMenuItem(
-            title: "\u{2002}" + localized("Select case"),
+            title: "\u{2002}" + localized("Change case"),
             action: nil,
             keyEquivalent: ""
         ))
@@ -153,7 +208,7 @@ final class TextToolsMenuController: NSObject, NSMenuDelegate {
     }
 
     func menuWillOpen(_ menu: NSMenu) {
-        let canPerform = allowsCaseActions && !isBusy()
+        let canPerform = canActOnSelection() && !isBusy()
         for item in menu.items.dropFirst() {
             guard let identifier = item.representedObject as? String,
                   let action = TextAction(identifier: identifier) else { continue }
@@ -162,15 +217,16 @@ final class TextToolsMenuController: NSObject, NSMenuDelegate {
     }
 
     @objc private func runCaseAction(_ sender: Any?) {
-        guard allowsCaseActions else { return }
         let item = sender as? NSMenuItem ?? changeCaseButton.selectedItem
         guard let identifier = item?.representedObject as? String,
-              let action = TextAction(identifier: identifier),
-              !isBusy(), isActionAvailable(action) else {
-            return
-        }
+              let action = TextAction(identifier: identifier) else { return }
+        runSelectionAction(action, targetID: nil)
+    }
+
+    private func runSelectionAction(_ action: TextAction, targetID: String?) {
+        guard canActOnSelection(), !isBusy(), isActionAvailable(action) else { return }
         onWillPerformAction?()
-        performAction(action)
+        performAction(action, targetID)
     }
 
     @objc private func selectScope(_ sender: NSPopUpButton) {
@@ -189,5 +245,4 @@ final class TextToolsMenuController: NSObject, NSMenuDelegate {
         setMultiPressInterval(interval)
         refresh()
     }
-
 }

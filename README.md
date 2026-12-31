@@ -32,7 +32,8 @@ Having trouble with selected-text actions in professional code editors such as J
 
 - Switch between selected macOS input sources with Fn/Globe, Command, or both.
 - Choose which input sources participate in switching and text conversion.
-- Convert text typed in the wrong keyboard layout.
+- Fix the keyboard layout or change the case of selected text from the menu bar.
+- Choose which keystrokes Language Switcher handles in each app.
 - Change text to Uppercase, Lowercase, Capitalize Words, or Invert Case.
 - Assign global shortcuts using modifiers, F1–F20, letters, and digits with Once, Twice, and Hold + twice press patterns.
 - Apply shortcut actions to recently typed text, the last word, or selected text.
@@ -74,6 +75,18 @@ If Input Monitoring is paused, a dot appears on the menu bar icon and a warning 
 
 Quick example: assign a shortcut to **Convert Layout**, type text using the wrong keyboard layout, and press the shortcut. Language Switcher Plus will correct the text you just typed.
 
+#### Selection in the menu bar panel
+
+Select text in an app, open the menu bar panel and use **Selection**. With two supported layouts, **Fix layout** converts the selection directly. With three or more, **Convert Layout** lets you choose **Automatically** or a target layout for this action only. Shortcuts always use automatic conversion.
+
+Hover over a layout in **Active inputs** to check whether it supports conversion. Layouts without conversion support still work for switching. **Change case** works even if fewer than two supported layouts are selected. Plus reads the selection with ⌘C, so editors that copy an entire line without a selection may change that line.
+
+#### App exceptions
+
+Open the gear menu, choose **Exceptions… → Add…** and select an app. Changes take effect immediately. You can turn off Fn/Globe, a single Command press or text shortcuts independently. These switches only limit features enabled globally. Disabling a single Command press keeps shortcuts such as ⌘K available.
+
+Turn off **Handle key presses** to pass keys through to the app. Turning it back on restores your choices. Panel commands stay available. **Remove from exceptions** restores global settings for that app.
+
 #### Configure shortcuts
 
 Text action shortcuts run **Convert Layout**, **Uppercase**, **Lowercase**, **Capitalize Words**, or **Invert Case** without opening the menu.
@@ -92,9 +105,9 @@ Which key you hold matters: holding `⇧` and tapping `⌥` is different from ho
 
 Once and Twice may use the same keys for different actions. In that case, the Once action waits for the configured double-press interval. If no Twice action uses those keys, Once runs immediately after release.
 
-#### Apply to
+#### Apply shortcut to
 
-**Apply to** determines which text a shortcut action targets:
+**Apply shortcut to** determines which text a shortcut acts on.
 
 - **Typed text** — all tracked typed text.
 - **Last word** — only the most recently typed word.
@@ -124,7 +137,8 @@ Language Switcher Plus позволяет быстро переключать я
 
 - Переключение между выбранными источниками ввода macOS с помощью Fn/Globe, Command или обеих клавиш.
 - Выбор источников ввода, участвующих в переключении и преобразовании текста.
-- Исправление текста, набранного в неверной раскладке.
+- Исправление раскладки и изменение регистра выделенного текста из панели.
+- Выбор клавиш и сочетаний, которые Language Switcher обрабатывает в каждом приложении.
 - Преобразование текста в верхний и нижний регистр, написание слов с прописной буквы или инвертирование регистра.
 - Настраиваемые глобальные сочетания из модификаторов, F1–F20, букв и цифр с вариантами «Один раз», «Дважды» и «Удержание + двойное нажатие».
 - Применение действий к недавно набранному тексту, последнему слову или выделенному тексту.
@@ -166,6 +180,18 @@ Language Switcher Plus требует macOS 14 или новее.
 
 Простой пример: назначьте сочетание для действия **Сменить раскладку**, наберите текст в неправильной раскладке и нажмите сочетание. Language Switcher Plus исправит только что набранный текст.
 
+#### Выделение в панели
+
+Выделите текст в приложении и откройте панель через значок в строке меню. Если выбраны две поддерживаемые раскладки, нажмите **Исправить раскладку** в строке **Выделение**. Если раскладок три или больше, откройте **Сменить раскладку** и выберите **Автоматически** или нужную раскладку. Выбор действует один раз. При использовании сочетаний направление определяется автоматически.
+
+Наведите указатель на раскладку в строке **Активные источники ввода**. Если преобразование для неё недоступно, появится подсказка. Переключаться на эту раскладку по-прежнему можно. **Изменить регистр** доступно и при одной поддерживаемой раскладке. Plus получает выделение через ⌘C. Если редактор без выделения копирует всю строку, действие может изменить её целиком.
+
+#### Исключения для приложений
+
+В меню шестерёнки выберите **Исключения… → Добавить…** и укажите приложение. Изменения действуют сразу. Для каждого приложения можно отдельно отключить Fn/Globe, одиночное нажатие Command и сочетания для работы с текстом. Исключения ограничивают функции, включённые в общих настройках. Если отключить одиночное нажатие Command, сочетания вроде ⌘K продолжат работать.
+
+Выключите **Обрабатывать нажатия клавиш**, чтобы передать все клавиши самому приложению. При повторном включении восстановится прежний выбор. Команды панели остаются доступны. Кнопка **Удалить из исключений** возвращает общие настройки для приложения.
+
 #### Настройка сочетаний
 
 Сочетания позволяют запускать действия **Сменить раскладку**, **Верхний регистр**, **Нижний регистр**, **Каждое слово с прописной** и **Инвертировать регистр**, не открывая меню.
@@ -184,9 +210,9 @@ Language Switcher Plus требует macOS 14 или новее.
 
 Для разных действий можно назначить варианты **Один раз** и **Дважды** с одинаковыми клавишами. В этом случае действие «Один раз» ждёт окончания настроенного интервала двойного нажатия. Если для этих клавиш нет действия «Дважды», «Один раз» выполняется сразу после отпускания.
 
-#### Обрабатывать
+#### Обрабатывать по сочетанию
 
-Настройка **Обрабатывать** определяет, к какому тексту применяется действие по сочетанию:
+В строке **Обрабатывать по сочетанию** выберите текст, к которому применяется действие.
 
 - **Набранное** — весь отслеживаемый набранный текст.
 - **Последнее слово** — только последнее введённое слово.

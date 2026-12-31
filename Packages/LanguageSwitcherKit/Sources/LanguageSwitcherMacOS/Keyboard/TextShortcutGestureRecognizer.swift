@@ -33,7 +33,7 @@ struct TextShortcutGestureRecognizer {
 
     private var activeNonModifierKeys: Set<TextShortcutKey> = []
     private var activeKeys: Set<TextShortcutKey> = []
-    private var cycleKeys: Set<TextShortcutKey> = []
+    private var cycleKeys = SimultaneousKeys<Set<TextShortcutKey>>()
     private var alphanumericChord: TextShortcutChord?
     private var cycleIsInvalid = false
     private var cycleIsConsumed = false
@@ -141,11 +141,11 @@ struct TextShortcutGestureRecognizer {
             if let alphanumericChord {
                 cycleIsInvalid = cycleIsInvalid || alphanumericChord != pressedChord
             } else {
-                cycleIsInvalid = cycleIsInvalid || cycleKeys.contains { $0.modifierMask == nil }
+                cycleIsInvalid = cycleIsInvalid || cycleKeys.keys.contains { $0.modifierMask == nil }
                 alphanumericChord = pressedChord
             }
         } else if alphanumericChord == nil {
-            cycleKeys.formUnion(activeKeys)
+            cycleKeys.record(activeKeys)
         } else if key.modifierMask == nil {
             cycleIsInvalid = true
         }
@@ -157,7 +157,8 @@ struct TextShortcutGestureRecognizer {
         guard activeKeys.isEmpty else { return .none }
         defer { resetPhysicalCycle() }
         guard !cycleIsInvalid, !cycleIsConsumed,
-              let chord = alphanumericChord ?? matchingClassicChord(for: cycleKeys) else {
+              alphanumericChord != nil || cycleKeys.isComplete,
+              let chord = alphanumericChord ?? matchingClassicChord(for: cycleKeys.keys) else {
             pendingClassic.removeAll()
             return .none
         }
@@ -270,7 +271,7 @@ struct TextShortcutGestureRecognizer {
     }
 
     private mutating func resetPhysicalCycle() {
-        cycleKeys.removeAll()
+        cycleKeys = SimultaneousKeys()
         alphanumericChord = nil
         cycleIsInvalid = false
         cycleIsConsumed = false

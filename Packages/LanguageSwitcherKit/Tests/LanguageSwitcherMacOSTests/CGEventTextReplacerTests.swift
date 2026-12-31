@@ -23,6 +23,25 @@ final class CGEventTextReplacerTests: XCTestCase {
         XCTAssertFalse(replacer.isBusy)
     }
 
+    func testProcessChangeDuringDeletionStopsBeforeNextPairWithoutWaitingForNotification() {
+        var pid: pid_t = 1
+        var sent: [CGEventType] = []
+        var result: Bool?
+        let replacer = CGEventTextReplacer(
+            contextTracker: InputContextTracker(), frontmostPID: { pid },
+            post: { _, event in
+                if event.getIntegerValueField(.keyboardEventKeycode) == 51 {
+                    sent.append(event.type)
+                    pid = 2
+                }
+            },
+            schedule: { $0() }
+        )
+        XCTAssertTrue(replacer.replaceSuffix(deleting: 3, with: []) { result = $0 })
+        XCTAssertEqual(sent, [.keyDown, .keyUp])
+        XCTAssertEqual(result, false)
+    }
+
     func testInteractionDuringSelectionFinishesCurrentKeyPairAndCancelsTheRest() {
         let context = InputContextTracker()
         var posted: [CGEventType] = []

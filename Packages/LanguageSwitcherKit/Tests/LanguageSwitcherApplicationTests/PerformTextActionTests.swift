@@ -225,6 +225,41 @@ final class PerformTextActionTests: XCTestCase {
         XCTAssertEqual(result, .noText)
     }
 
+    func testExplicitTargetDisappearsBeforeSelectionArrives() {
+        let fixture = layoutFixture()
+        fixture.selected.beforeTransform = { [repository = fixture.repository] in repository.sources.removeLast() }
+        fixture.useCase.execute(.convertToNextLayout, scope: .selectionOnly, targetInputSourceID: "ru") { _ in }
+        XCTAssertNil(fixture.selected.replacement)
+        XCTAssertTrue(fixture.activator.requestedIDs.isEmpty)
+    }
+
+    func testConversionWithExcludedActiveLayoutUsesSelectedPair() {
+        let repository = InputSourceRepositoryMock()
+        repository.sources = [source("en"), source("de"), source("ru")]
+        repository.currentID = "de"
+        let converter = AutomaticLayoutConverterMock(
+            result: LanguageAwareLayoutConversion(text: "привет", targetInputSourceID: "ru")
+        )
+        let selected = SelectedTextReplacerMock(text: "ghbdtn")
+        let tracked = TrackedTextReplacerMock(text: "untouched")
+        let activator = InputSourceActivatorMock()
+        let useCase = makeUseCase(
+            repository: repository,
+            selectionStore: InputSourceSelectionStoreMock(excludedInputSourceIDs: ["de"]),
+            selected: selected, tracked: tracked, automaticLayoutConverter: converter, activator: activator
+        )
+
+        useCase.execute(.convertToNextLayout, scope: .selectionOnly) {
+            XCTAssertEqual($0, .replaced)
+        }
+
+        XCTAssertEqual(converter.currentIDs, [nil])
+        XCTAssertEqual(converter.availableIDLists, [["en", "ru"]])
+        XCTAssertEqual(selected.replacement, "привет")
+        XCTAssertEqual(activator.requestedIDs, ["ru"])
+        XCTAssertEqual(tracked.callCount, 0)
+    }
+
     func testExcludedLayoutIsUnavailableForAutomaticConversion() {
         let repository = InputSourceRepositoryMock()
         repository.sources = [source("en"), source("ru"), source("de")]
@@ -344,12 +379,15 @@ private final class SelectedTextReplacerMock: SelectedTextReplacing {
 
     var isBusy: Bool { pendingCompletion != nil }
 
+    var beforeTransform: (() -> Void)?
+
     func replaceSelectedText(
         transform: @escaping (String) -> TextTransformation?,
         completion: @escaping (TextReplacementResult) -> Void
     ) -> Bool {
         callCount += 1
         guard acceptsOperation else { return false }
+        beforeTransform?()
         let transformation = transform(text)
         replacement = transformation?.text
         let completionResult = result
@@ -436,19 +474,22 @@ private final class InputSourceRepositoryMock: InputSourceRepository {
 
 private final class AutomaticLayoutConverterMock: AutomaticLayoutConverting {
     var result: LanguageAwareLayoutConversion?
-    var currentIDs: [String] = []
+    var currentIDs: [String?] = []
     var availableIDLists: [[String]] = []
 
     init(result: LanguageAwareLayoutConversion? = nil) {
         self.result = result
     }
 
+    func supportsConversion(_ source: InputSource) -> Bool { source.supportsTextConversion }
+
     func convert(
         _ text: String,
-        current: InputSource,
-        availableInputSources: [InputSource]
+        current: InputSource?,
+        availableInputSources: [InputSource],
+        targetInputSourceID: String?
     ) -> LanguageAwareLayoutConversion? {
-        currentIDs.append(current.id)
+        currentIDs.append(current?.id)
         availableIDLists.append(availableInputSources.map(\.id))
         return result
     }

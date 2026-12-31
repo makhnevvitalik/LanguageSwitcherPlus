@@ -213,7 +213,14 @@ extension AppStyle {
     }
 
     final class SettingsWindow: NSWindow {
+        var closesOnEscape = false
+
         override func sendEvent(_ event: NSEvent) {
+            if closesOnEscape, attachedSheet == nil, event.type == .keyDown, event.keyCode == 53,
+               event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
+                performClose(nil)
+                return
+            }
             let previous = firstResponder
             super.sendEvent(event)
             AppStyle.clearUnchangedFocus(in: self, after: event, previous: previous)

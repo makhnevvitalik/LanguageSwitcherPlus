@@ -251,16 +251,6 @@
         }
       }
     },
-    "Apply to": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Обрабатывать"
-          }
-        }
-      }
-    },
     "Bold": {
       "localizations": {
         "ru": {
@@ -1287,26 +1277,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Выделить всё"
-          }
-        }
-      }
-    },
-    "Select text in another app. Use the menu bar icon to choose a case, or press your assigned shortcut.": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Выделите текст в другом приложении. Выберите нужный регистр через значок в строке меню или нажмите назначенное сочетание клавиш."
-          }
-        }
-      }
-    },
-    "Select case": {
-      "localizations": {
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Выбрать регистр"
           }
         }
       }
@@ -2717,6 +2687,306 @@
           "stringUnit": {
             "state": "translated",
             "value": "Требуется подтверждение macOS. Откройте раздел «Объекты входа» в Системных настройках и включите %@."
+          }
+        }
+      }
+    },
+    "Apply shortcut to": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обрабатывать по сочетанию"
+          }
+        }
+      }
+    },
+    "Fix layout": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправить раскладку"
+          }
+        }
+      }
+    },
+    "Automatically": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Автоматически"
+          }
+        }
+      }
+    },
+    "Text conversion is unavailable for this layout.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Преобразование текста для этой раскладки недоступно."
+          }
+        }
+      }
+    },
+    "Select two supported layouts.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите две поддерживаемые раскладки."
+          }
+        }
+      }
+    },
+    "Select text in another app and use the menu bar icon to convert its layout or change its case. You can also use an assigned shortcut.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выделите текст в другом приложении и нажмите значок в строке меню, чтобы исправить раскладку или изменить регистр. Также можно воспользоваться назначенным сочетанием клавиш."
+          }
+        }
+      }
+    },
+    "Exceptions…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исключения…"
+          }
+        }
+      }
+    },
+    "Exceptions": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исключения"
+          }
+        }
+      }
+    },
+    "Handle key presses": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обрабатывать нажатия клавиш"
+          }
+        }
+      }
+    },
+    "Panel commands are always available.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Команды из панели доступны всегда."
+          }
+        }
+      }
+    },
+    "Press Fn / Globe": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нажатие Fn / Globe"
+          }
+        }
+      }
+    },
+    "Press Command ⌘": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нажатие Command ⌘"
+          }
+        }
+      }
+    },
+    "Keyboard shortcuts": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По сочетаниям клавиш"
+          }
+        }
+      }
+    },
+    "%@ handles these shortcuts": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сочетания обрабатывает %@"
+          }
+        }
+      }
+    },
+    "Layout conversion and case changes": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправление раскладки и смена регистра"
+          }
+        }
+      }
+    },
+    "Applications": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приложения"
+          }
+        }
+      }
+    },
+    "Global settings": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Общие настройки"
+          }
+        }
+      }
+    },
+    "Panel only": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только панель"
+          }
+        }
+      }
+    },
+    "Custom settings": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свои настройки"
+          }
+        }
+      }
+    },
+    "Remove from exceptions": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить из исключений"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Готово"
+          }
+        }
+      }
+    },
+    "Add…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить…"
+          }
+        }
+      }
+    },
+    "Add an app": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавить приложение"
+          }
+        }
+      }
+    },
+    "Active app": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Активное приложение"
+          }
+        }
+      }
+    },
+    "Other…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другое…"
+          }
+        }
+      }
+    },
+    "Search": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск"
+          }
+        }
+      }
+    },
+    "No exceptions yet": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исключений пока нет"
+          }
+        }
+      }
+    },
+    "Add an app to customize how Language Switcher handles keys.": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте приложение, чтобы настроить для него обработку клавиш."
+          }
+        }
+      }
+    },
+    "Custom settings for %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свои настройки для %@"
+          }
+        }
+      }
+    },
+    "Panel commands only for %@": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только команды панели для %@"
           }
         }
       }

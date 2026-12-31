@@ -57,9 +57,10 @@ public final class PerformTextAction {
     public func execute(
         _ action: TextAction,
         scope: TextConversionScope? = nil,
+        targetInputSourceID: String? = nil,
         completion: @escaping (PerformTextActionResult) -> Void
     ) {
-        guard let operation = makeOperation(for: action) else {
+        guard let operation = makeOperation(for: action, targetInputSourceID: targetInputSourceID) else {
             completion(.unavailable)
             return
         }
@@ -161,7 +162,7 @@ public final class PerformTextAction {
         completion(result)
     }
 
-    private func makeOperation(for action: TextAction) -> TextOperation? {
+    private func makeOperation(for action: TextAction, targetInputSourceID: String? = nil) -> TextOperation? {
         switch action {
         case let .changeCase(caseAction):
             let locale = activeInputSource()
@@ -175,19 +176,16 @@ public final class PerformTextAction {
             }
 
         case .convertToNextLayout:
-            let sources = convertibleInputSources()
-            guard let current = activeInputSource(in: sources),
-                  sources.contains(where: { $0.id != current.id }) else {
-                return nil
-            }
-            return TextOperation { [automaticLayoutConverter] text in
-                guard let conversion = automaticLayoutConverter.convert(
-                    text,
-                    current: current,
-                    availableInputSources: sources
-                ) else {
-                    return nil
-                }
+            guard canConvert(to: targetInputSourceID) else { return nil }
+            return TextOperation { [weak self] text in
+                // The selected text may arrive asynchronously after input sources have changed.
+                guard let self else { return nil }
+                let sources = self.selectedSources()
+                if let targetInputSourceID, !sources.contains(where: { $0.id == targetInputSourceID }) { return nil }
+                guard let conversion = self.automaticLayoutConverter.convert(
+                    text, current: self.activeInputSource(in: sources),
+                    availableInputSources: sources, targetInputSourceID: targetInputSourceID
+                ) else { return nil }
                 return TextTransformation(
                     text: conversion.text,
                     targetInputSourceID: conversion.targetInputSourceID
@@ -196,7 +194,22 @@ public final class PerformTextAction {
         }
     }
 
-    private func convertibleInputSources() -> [InputSource] {
+    public func supportsConversion(_ source: InputSource) -> Bool {
+        automaticLayoutConverter.supportsConversion(source)
+    }
+
+    public var conversionSources: [InputSource] {
+        selectedSources().filter(supportsConversion)
+    }
+
+    private func canConvert(to targetID: String?) -> Bool {
+        let sources = conversionSources
+        guard sources.count >= 2 else { return false }
+        guard let targetID else { return true }
+        return sources.contains { $0.id == targetID }
+    }
+
+    private func selectedSources() -> [InputSource] {
         let excludedIDs = inputSourceSelectionStore.excludedInputSourceIDs
         return InputSourceSelectionPolicy.selectedForTextConversion(
             from: inputSourceRepository.availableInputSources(),

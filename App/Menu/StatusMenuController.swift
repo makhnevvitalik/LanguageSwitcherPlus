@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT AND LicenseRef-Commons-Clause-1.0
 
 import AppKit
+import Carbon
 import Combine
 import Foundation
 import SwiftUI
@@ -26,8 +27,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private let onLanguageChange: (AppLanguage) -> Void
     private let textToolsController: TextToolsMenuController
     private let keyboardSwitchingController: KeyboardSwitchingMenuController
+    private let exceptionsWindowController: ApplicationExceptionsWindowController
     private let aboutWindowController: AboutWindowController
     private let updates: GitHubReleaseChecker
+    private var selectionApp: NSRunningApplication?
     private var updateObservation: AnyCancellable?
     private let currentState: () -> StatusMenuState
     private let onResumeKeyboardSwitching: () -> Void
@@ -54,6 +57,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         onLanguageChange: @escaping (AppLanguage) -> Void,
         textToolsController: TextToolsMenuController,
         keyboardSwitchingController: KeyboardSwitchingMenuController,
+        exceptionsWindowController: ApplicationExceptionsWindowController,
         aboutWindowController: AboutWindowController,
         updates: GitHubReleaseChecker,
         currentState: @escaping () -> StatusMenuState,
@@ -68,6 +72,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         self.onLanguageChange = onLanguageChange
         self.textToolsController = textToolsController
         self.keyboardSwitchingController = keyboardSwitchingController
+        self.exceptionsWindowController = exceptionsWindowController
         self.aboutWindowController = aboutWindowController
         self.updates = updates
         self.currentState = currentState
@@ -83,12 +88,21 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
                 self?.updateStatusBadge()
                 self?.resizeVisibleSurface()
             }
+        DistributedNotificationCenter.default().addObserver(
+            self, selector: #selector(inputSourcesChanged),
+            name: Notification.Name(kTISNotifyEnabledKeyboardInputSourcesChanged as String), object: nil
+        )
+        textToolsController.canActOnSelection = { [weak self] in
+            guard let self, self.panel.isVisible, let app = self.selectionApp else { return false }
+            return NSWorkspace.shared.frontmostApplication == app
+        }
         textToolsController.onWillPerformAction = { [weak self] in
             self?.closePanel()
         }
     }
 
     deinit {
+        DistributedNotificationCenter.default().removeObserver(self)
         if let globalEventMonitor {
             NSEvent.removeMonitor(globalEventMonitor)
         }
@@ -121,6 +135,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     private func leaveForAuxiliaryWindow(from source: NSWindow, restoringFocusTo trigger: NSControl?) -> (() -> Void)? {
         guard source === panel || source === settingsWindow else { return nil }
         let isPanel = source === panel
+        let previousApp = isPanel ? selectionApp : nil
         let scrollOrigin = scrollView.contentView.bounds.origin
         if isPanel {
             closePanel()
@@ -128,8 +143,14 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         return { [weak self, weak source, weak trigger] in
             guard let self, let source else { return }
             if isPanel {
-                guard self.settingsWindow?.isVisible != true, self.statusItem.isVisible else { return }
-                self.showPanel()
+                guard self.settingsWindow?.isVisible != true, self.statusItem.isVisible,
+                      NSApp.isActive || previousApp?.isActive == true else { return }
+                if let previousApp, NSApp.isActive, !previousApp.isTerminated {
+                    NSApp.yieldActivation(to: previousApp)
+                    previousApp.activate()
+                }
+                // Activation can finish after the panel opens. Commands still check the frontmost app.
+                self.showPanel(for: previousApp)
                 let clip = self.scrollView.contentView
                 let bounds = NSRect(origin: scrollOrigin, size: clip.bounds.size)
                 clip.scroll(to: clip.constrainBoundsRect(bounds).origin)
@@ -370,11 +391,12 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         loginItem.action = #selector(toggleLaunchAtLogin)
         menuBarItem.title = localized("Show in Menu Bar")
         menuBarItem.action = #selector(toggleShowInMenuBar)
+        let exceptionsItem = NSMenuItem(title: localized("Exceptions…"), action: #selector(showExceptions), keyEquivalent: "")
         let aboutItem = NSMenuItem(title: localized("About…"), action: #selector(showAbout), keyEquivalent: "")
         let quitItem = NSMenuItem(title: localizedFormat("Quit %@", identity.productName),
                                   action: #selector(exitAction), keyEquivalent: "")
-        for item in [loginItem, menuBarItem, aboutItem, quitItem] { item.target = self }
-        for item in [iconItem, languageItem, loginItem, menuBarItem, .separator(), aboutItem, quitItem] {
+        for item in [loginItem, menuBarItem, exceptionsItem, aboutItem, quitItem] { item.target = self }
+        for item in [iconItem, languageItem, loginItem, menuBarItem, exceptionsItem, .separator(), aboutItem, quitItem] {
             menu.addItem(item)
         }
         button.menu = menu
@@ -392,10 +414,21 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         return button
     }
 
+    @objc private func inputSourcesChanged() {
+        guard panel.isVisible || settingsWindow?.isVisible == true else { return }
+        keyboardSwitchingController.refresh()
+        refreshConversionActions()
+    }
+
+    func refreshConversionActions() {
+        textToolsController.refresh()
+        resizeVisibleSurface()
+    }
+
     private func refresh(isPanel: Bool) {
         updateMonitoringPresentation()
+        presentation.ruleStatus = isPanel ? currentState().ruleStatus(for: selectionApp) : nil
         if presentation.isPanel != isPanel { presentation.isPanel = isPanel }
-        textToolsController.allowsCaseActions = isPanel
         textToolsController.refresh()
         keyboardSwitchingController.refresh()
     }
@@ -441,7 +474,8 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         onLanguageChange(language)
     }
 
-    private func showPanel() {
+    private func showPanel(for app: NSRunningApplication?) {
+        selectionApp = app == .current ? nil : app
         settingsWindow?.close()
         guard let controller = panel.contentViewController else { return }
         moveContent(to: controller, host: panelBackground)
@@ -536,7 +570,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     }
 
     @objc private func togglePanel() {
-        panel.isVisible ? closePanel() : showPanel()
+        panel.isVisible ? closePanel() : showPanel(for: NSWorkspace.shared.frontmostApplication)
     }
 
     @objc private func resumeInputMonitoring() {
@@ -556,6 +590,15 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             hideIcon()
             if wasPanelVisible { showSettings() }
         }
+    }
+
+    @objc private func showExceptions() {
+        let source = panel.isVisible ? panel : settingsWindow.flatMap { $0.isVisible ? $0 : nil }
+        let activeApp = panel.isVisible ? selectionApp : nil
+        let returnToSource = source.flatMap {
+            leaveForAuxiliaryWindow(from: $0, restoringFocusTo: AppStyle.restorableControl(in: $0))
+        }
+        exceptionsWindowController.showWindow(activeID: activeApp?.bundleIdentifier, returningTo: returnToSource)
     }
 
     @objc private func showAbout() {

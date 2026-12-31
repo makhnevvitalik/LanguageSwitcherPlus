@@ -28,6 +28,7 @@
 		B20000052F00000100000001 /* StatusMenuController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000152F00000100000001 /* StatusMenuController.swift */; };
 		A1B2C3D42D0AF0010000002C /* PanelContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D42D0AF0010000002A /* PanelContent.swift */; };
 		B20000062F00000100000001 /* TextActionPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000162F00000100000001 /* TextActionPresentation.swift */; };
+		F70000072F00000100000001 /* ApplicationExceptionsWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F70000172F00000100000001 /* ApplicationExceptionsWindowController.swift */; };
 		B20000072F00000100000001 /* TextShortcutSettingsWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000172F00000100000001 /* TextShortcutSettingsWindowController.swift */; };
 		B20000082F00000100000001 /* TextShortcutEditorSheetController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000182F00000100000001 /* TextShortcutEditorSheetController.swift */; };
 		B20000092F00000100000001 /* MenuCardLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000192F00000100000001 /* MenuCardLayout.swift */; };
@@ -57,6 +58,7 @@
 		B20000152F00000100000001 /* StatusMenuController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusMenuController.swift; sourceTree = "<group>"; };
 		A1B2C3D42D0AF0010000002A /* PanelContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelContent.swift; sourceTree = "<group>"; };
 		B20000162F00000100000001 /* TextActionPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextActionPresentation.swift; sourceTree = "<group>"; };
+		F70000172F00000100000001 /* ApplicationExceptionsWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplicationExceptionsWindowController.swift; sourceTree = "<group>"; };
 		B20000172F00000100000001 /* TextShortcutSettingsWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextShortcutSettingsWindowController.swift; sourceTree = "<group>"; };
 		B20000182F00000100000001 /* TextShortcutEditorSheetController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextShortcutEditorSheetController.swift; sourceTree = "<group>"; };
 		B20000192F00000100000001 /* MenuCardLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuCardLayout.swift; sourceTree = "<group>"; };
@@ -177,6 +179,7 @@
 				A1B2C3D42D0AF0010000000A /* AboutWindowController.swift */,
 				A1B2C3D42D0AF0010000001A /* AboutContent.swift */,
 				DA0000022F00000100000001 /* ModelessAlertPresenter.swift */,
+				F70000172F00000100000001 /* ApplicationExceptionsWindowController.swift */,
 				B20000172F00000100000001 /* TextShortcutSettingsWindowController.swift */,
 				B20000182F00000100000001 /* TextShortcutEditorSheetController.swift */,
 			);
@@ -293,6 +296,7 @@
 				B200000A2F00000100000001 /* ActiveInputsMenuController.swift in Sources */,
 				B20000062F00000100000001 /* TextActionPresentation.swift in Sources */,
 				DA0000012F00000100000001 /* ModelessAlertPresenter.swift in Sources */,
+				F70000072F00000100000001 /* ApplicationExceptionsWindowController.swift in Sources */,
 				B20000072F00000100000001 /* TextShortcutSettingsWindowController.swift in Sources */,
 				B20000082F00000100000001 /* TextShortcutEditorSheetController.swift in Sources */,
 				4C79BED02A553F0D006A793C /* AppDelegate.swift in Sources */,
@@ -427,7 +431,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				DEVELOPMENT_ASSET_PATHS = "\"App/Preview Content\"";
 				DEVELOPMENT_TEAM = P66575H26Z;
 				ENABLE_APP_SANDBOX = YES;
@@ -451,7 +455,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.2.2;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.makhnevvitalik.LanguageSwitcherPlus;
 				PRODUCT_NAME = "Language Switcher Plus";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -468,7 +472,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				DEVELOPMENT_ASSET_PATHS = "\"App/Preview Content\"";
 				DEVELOPMENT_TEAM = P66575H26Z;
 				ENABLE_APP_SANDBOX = YES;
@@ -491,7 +495,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 1.2.2;
+				MARKETING_VERSION = 1.3.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.makhnevvitalik.LanguageSwitcherPlus;
 				PRODUCT_NAME = "Language Switcher Plus";
 				SWIFT_EMIT_LOC_STRINGS = YES;

@@ -141,8 +141,9 @@ final class ApplicationCoordinator: NSObject {
             isActionAvailable: { [weak appController] action in
                 appController?.isTextActionAvailable(action) ?? false
             },
-            performAction: { [weak appController] action in
-                appController?.performMenuTextAction(action)
+            conversionSources: { [weak appController] in appController?.conversionSources ?? [] },
+            performAction: { [weak appController] action, targetID in
+                appController?.performMenuTextAction(action, targetInputSourceID: targetID)
             },
             currentScope: { [weak appController] in
                 appController?.textConversionScope ?? .typedText
@@ -169,11 +170,15 @@ final class ApplicationCoordinator: NSObject {
             inputSources: { [weak appController] in
                 appController?.availableInputSources ?? []
             },
+            supportsConversion: { [weak appController] in appController?.supportsConversion($0) ?? false },
             isSelected: { [weak appController] inputSource in
                 appController?.isInputSourceSelected(inputSource) ?? true
             },
-            setSelected: { [weak appController] inputSource, selected in
-                appController?.setInputSource(inputSource, selected: selected) ?? .notFound
+            setSelected: { [weak self] inputSource, selected in
+                guard let self else { return .notFound }
+                let result = self.appController.setInputSource(inputSource, selected: selected)
+                if result == .updated { self.statusMenuController?.refreshConversionActions() }
+                return result
             }
         )
         let keyboardSwitching = KeyboardSwitchingMenuController(
@@ -222,12 +227,17 @@ final class ApplicationCoordinator: NSObject {
             },
             textToolsController: textTools,
             keyboardSwitchingController: keyboardSwitching,
+            exceptionsWindowController: ApplicationExceptionsWindowController(
+                rules: { [weak appController] in appController?.applicationRules ?? [:] },
+                save: { [weak appController] rule, id in appController?.setApplicationRule(rule, for: id) }
+            ),
             aboutWindowController: AboutWindowController(identity: identity, updates: updateChecker, installer: updateInstaller),
             updates: updateChecker,
             currentState: { [weak self] in
                 StatusMenuState(
                     monitoringWarning: self?.keyboardMonitoringWarning,
-                    launchAtLogin: LaunchAtLogin.state
+                    launchAtLogin: LaunchAtLogin.state,
+                    applicationRules: self?.appController.applicationRules ?? [:]
                 )
             },
             onResumeKeyboardSwitching: { [weak self] in

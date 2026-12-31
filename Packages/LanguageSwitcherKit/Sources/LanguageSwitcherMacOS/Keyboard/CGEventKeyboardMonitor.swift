@@ -3,6 +3,7 @@
 
 import AppKit
 import CoreGraphics
+import LanguageSwitcherApplication
 import LanguageSwitcherDomain
 
 public enum TextShortcutInterception: Equatable {
@@ -21,6 +22,11 @@ public final class CGEventKeyboardMonitor {
     private let trackedTextBuffer: TrackedTextBuffer
     private let contextTracker: InputContextTracker
     private let applicationProvider: any FrontmostApplicationProviding
+    private var applicationRules: [String: ApplicationKeyboardRules] = [:]
+    private var activeApplicationID: String?
+    private var activeRule = ApplicationKeyboardRules()
+    // A completed layout tap survives ordinary typing, but not a change of app, rules or monitor.
+    private var inputSession: UInt64 = 0
     private let onModifierTrigger: () -> Void
     private let onTextAction: (TextAction) -> Void
     private let onUnavailable: () -> Void
@@ -100,6 +106,7 @@ public final class CGEventKeyboardMonitor {
         self.trackedTextBuffer = trackedTextBuffer
         self.contextTracker = contextTracker
         self.applicationProvider = applicationProvider
+        activeApplicationID = applicationProvider.applicationID
         self.onModifierTrigger = onModifierTrigger
         self.onTextAction = onTextAction
         self.onUnavailable = onUnavailable
@@ -116,6 +123,22 @@ public final class CGEventKeyboardMonitor {
             maximumInterval: maximumTextShortcutMultiPressInterval
         )
         textInputContextPolicy = TextShortcutInputContextPolicy(shortcuts: textShortcuts)
+    }
+
+    public func updateApplicationRules(_ rules: [String: ApplicationKeyboardRules]) {
+        applicationRules = rules
+        refreshApplication()
+    }
+
+    private func refreshApplication(force: Bool = false) {
+        let id = applicationProvider.applicationID
+        let rule = id.flatMap { applicationRules[$0] } ?? ApplicationKeyboardRules()
+        guard force || activeApplicationID != id || activeRule != rule else { return }
+        activeApplicationID = id
+        activeRule = rule
+        contextTracker.recordInteraction()
+        // The owner of a key-down must still consume its repeats and key-up.
+        resetInputState(preservingInterceptedKeys: true)
     }
 
     public var isRunning: Bool {
@@ -226,11 +249,17 @@ public final class CGEventKeyboardMonitor {
         resetInputState()
     }
 
-    private func resetInputState() {
+    private func resetInputState(preservingInterceptedKeys: Bool = false) {
+        inputSession &+= 1
         cancelTextShortcutTimeouts()
-        interceptedKeys.removeAll()
+        if !preservingInterceptedKeys { interceptedKeys.removeAll() }
         modifierTrackers = Self.makeTrackers(
-            shortcuts: modifierShortcuts,
+            shortcuts: modifierShortcuts.filter {
+                switch $0 {
+                case .command: activeRule.allowsCommand
+                case .functionGlobe: activeRule.allowsFn
+                }
+            },
             maximumTapDuration: maximumModifierTapDuration
         )
         textGestureRecognizer = TextShortcutGestureRecognizer(
@@ -260,6 +289,8 @@ public final class CGEventKeyboardMonitor {
             return false
         }
 
+        // An event can arrive before the workspace activation notification.
+        refreshApplication()
         let modifierEvent = makeModifierEvent(type: type, event: input)
         let shouldSwitch = modifierEvent.map { event in
             var result = false
@@ -270,13 +301,20 @@ public final class CGEventKeyboardMonitor {
         } ?? false
 
         let keyInput = TextShortcutKeyInput(event: input)
-        var textInput = makeTextShortcutInput(type: type, event: input, keyInput: keyInput)
+        if let key = keyInput.key, interceptedKeys.contains(key) {
+            if type == .keyDown { return true }
+            if type == .keyUp, !activeRule.allowsTextShortcuts {
+                interceptedKeys.remove(key)
+                return true
+            }
+        }
+        var textInput = activeRule.allowsTextShortcuts
+            ? makeTextShortcutInput(type: type, event: input, keyInput: keyInput)
+            : nil
         var didIntercept = false
         if let inputEvent = textInput {
             switch inputEvent {
             case let .keyDown(key, _, _, _) where key.isAlphanumeric:
-                // Repeats and key-up belong to whoever received the initial key-down.
-                if interceptedKeys.contains(key) { return true }
                 if !keyInput.rejectsFn,
                    textInputContextPolicy.shouldPreserveContext(for: inputEvent), interceptionAllowed() {
                     interceptedKeys.insert(key)
@@ -314,7 +352,7 @@ public final class CGEventKeyboardMonitor {
                 || type == .rightMouseDown || type == .otherMouseDown {
                 contextTracker.recordInteraction()
             }
-            if tracksTypedText && type != .keyUp {
+            if activeRule.allowsTextShortcuts && tracksTypedText && type != .keyUp {
                 updateTypingSession(type: type, event: input)
             }
         }
@@ -441,7 +479,7 @@ public final class CGEventKeyboardMonitor {
             }
             return
         }
-        guard let applicationID = applicationProvider.applicationID else {
+        guard let applicationID = activeApplicationID else {
             trackedTextBuffer.invalidate()
             return
         }
@@ -512,7 +550,7 @@ public final class CGEventKeyboardMonitor {
             queue: .main
         ) { [weak self] _ in
             guard let self else { return }
-            self.trackedTextBuffer.invalidate()
+            self.refreshApplication(force: true)
             if let accessibilityAtStart = self.accessibilityAtStart,
                accessibilityAtStart != self.accessibilityPermission.isAllowed {
                 if self.start() {
@@ -525,8 +563,11 @@ public final class CGEventKeyboardMonitor {
     }
 
     private func dispatch(_ operation: @escaping () -> Void) {
+        let session = inputSession
         DispatchQueue.main.async { [weak self] in
-            guard self?.eventTap != nil else { return }
+            guard let self, self.inputSession == session else { return }
+            self.refreshApplication()
+            guard self.inputSession == session, self.activeApplicationID != nil else { return }
             operation()
         }
     }

@@ -7,6 +7,56 @@ import LanguageSwitcherDomain
 import XCTest
 
 final class LanguageAwareLayoutConverterTests: XCTestCase {
+    func testExplicitTargetPreservesMatchingWordsAndSpacing() {
+        let fixture = makeFixture()
+        let en = source("en", locale: "en")
+        let ru = source("ru", locale: "ru")
+        let result = fixture.converter.convert(
+            "ghbdtn  привет\n🙂", current: nil, availableInputSources: [en, ru], targetInputSourceID: "ru"
+        )
+        XCTAssertEqual(result?.text, "привет  привет\n🙂")
+        XCTAssertEqual(result?.targetInputSourceID, "ru")
+        XCTAssertNil(fixture.converter.convert("привет", current: en, availableInputSources: [en, ru], targetInputSourceID: "ru"))
+        XCTAssertNil(fixture.converter.convert("ghbdtn", current: en, availableInputSources: [en, ru], targetInputSourceID: "de"))
+        fixture.layouts.characters["ru"] = []
+        XCTAssertFalse(fixture.converter.supportsConversion(ru))
+        XCTAssertFalse(fixture.converter.supportsConversion(source("unknown", locale: "xx")))
+    }
+
+    func testTiePrefersActiveCandidateThenSourceOrderWithoutReorderingTargets() {
+        let layouts = KeyboardLayoutProviderFake()
+        layouts.characters = ["ru": ["й"], "en": ["q"], "de": ["q"]]
+        for (pair, output) in [("en->de", "a"), ("de->ru", "й"), ("de->en", "b")] {
+            layouts.maps[pair] = KeyboardLayoutMap(pairTiers: [[KeyboardLayoutPair(source: "q", target: output)]])
+        }
+        let converter = LanguageAwareLayoutConverter(
+            keyboardLayoutProvider: layouts,
+            frequencyProvider: WordFrequencyProviderFake(supported: ["en", "ru", "de"]),
+            spellingChecker: WordSpellingCheckerFake()
+        )
+        let ru = source("ru", locale: "ru")
+        let en = source("en", locale: "en")
+        let de = source("de", locale: "de")
+        let fr = source("fr", locale: "fr")
+        let sources = [ru, en, de]
+        XCTAssertEqual(converter.convert("q", current: de, availableInputSources: sources)?.targetInputSourceID, "ru")
+        for current in [ru, fr, nil] {
+            XCTAssertEqual(converter.convert("q", current: current, availableInputSources: sources)?.targetInputSourceID, "de")
+        }
+        XCTAssertEqual(converter.convert("q", current: fr, availableInputSources: [ru, de, en])?.targetInputSourceID, "en")
+    }
+
+    func testMapIsLoadedOncePerDirectionAndOperation() {
+        let fixture = makeFixture()
+        let sources = [source("en", locale: "en_US"), source("ru", locale: "ru_RU")]
+        for count in 1...2 {
+            let text = String(repeating: "ghbdtn ", count: 500) + "привет"
+            let result = fixture.converter.convert(text, current: sources[0], availableInputSources: sources)
+            XCTAssertEqual(result?.text, String(repeating: "привет ", count: 500) + "ghbdtn")
+            XCTAssertEqual(fixture.layouts.requests, ["en->ru": count, "ru->en": count])
+        }
+    }
+
     func testWrongLayoutWordCyclesFromDetectedEnglishToRussian() {
         let fixture = makeFixture()
 
@@ -327,6 +377,7 @@ private struct ConverterFixture {
 }
 
 private final class KeyboardLayoutProviderFake: KeyboardLayoutProvider {
+    var requests: [String: Int] = [:]
     var maps: [String: KeyboardLayoutMap] = [:]
     var characters: [String: Set<Character>] = [:]
 
@@ -335,7 +386,8 @@ private final class KeyboardLayoutProviderFake: KeyboardLayoutProvider {
     }
 
     func map(from sourceInputSourceID: String, to targetInputSourceID: String) -> KeyboardLayoutMap? {
-        maps["\(sourceInputSourceID)->\(targetInputSourceID)"]
+        requests[sourceInputSourceID + "->" + targetInputSourceID, default: 0] += 1
+        return maps["\(sourceInputSourceID)->\(targetInputSourceID)"]
     }
 }
 

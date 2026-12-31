@@ -7,6 +7,39 @@ import LanguageSwitcherDomain
 import XCTest
 
 final class TrackedTextEventEditorTests: XCTestCase {
+    func testInterruptionDuringAndAfterPostingKeepsOnlyFreshTyping() {
+        for afterAllPairs in [false, true] {
+            let fixture = Fixture(text: "abc")
+            var pending: [() -> Void] = []
+            let sender = CGEventTextReplacer(
+                contextTracker: fixture.contextTracker,
+                frontmostPID: { 1 },
+                post: { _, _ in },
+                schedule: { pending.append($0) }
+            )
+            let editor = TrackedTextEventEditor(
+                permission: fixture.permission, buffer: fixture.buffer,
+                contextTracker: fixture.contextTracker, applicationProvider: fixture.applicationProvider,
+                eventReplacer: sender
+            )
+            var result: TextReplacementResult?
+            XCTAssertTrue(editor.replaceTrackedText(
+                scope: .typedText,
+                transform: { TextTransformation(text: $0.uppercased()) },
+                completion: { result = $0 }
+            ))
+            let split = afterAllPairs ? pending.count - 1 : 5
+            pending.prefix(split).forEach { $0() }
+            fixture.contextTracker.recordInteraction()
+            fixture.buffer.recordPrintableText("x", applicationID: "editor")
+            pending.dropFirst(split).forEach { $0() }
+
+            XCTAssertEqual(result, .contextChanged)
+            XCTAssertEqual(fixture.buffer.snapshot(for: "editor")?.text, "x")
+            XCTAssertFalse(editor.isBusy)
+        }
+    }
+
     func testAmbiguousBackspaceSkipsReplacementUntilFreshTyping() {
         let fixture = Fixture(text: "a")
         for event in ["क", "\u{094D}", "ष"] {

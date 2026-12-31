@@ -2,11 +2,23 @@
 // SPDX-License-Identifier: MIT AND LicenseRef-Commons-Clause-1.0
 
 import AppKit
+import LanguageSwitcherApplication
 import LanguageSwitcherMacOS
 
 struct StatusMenuState {
     let monitoringWarning: KeyboardMonitoringWarning?
     let launchAtLogin: LaunchAtLogin.State
+    let applicationRules: [String: ApplicationKeyboardRules]
+
+    @MainActor func ruleStatus(for app: NSRunningApplication?) -> String? {
+        guard let id = app?.bundleIdentifier, let name = app?.localizedName,
+              let rule = applicationRules[id] else { return nil }
+        switch rule.mode {
+        case .inherited: return nil
+        case .custom: return localizedFormat("Custom settings for %@", name)
+        case .panelOnly: return localizedFormat("Panel commands only for %@", name)
+        }
+    }
 
     @MainActor func updateLoginItem(_ item: NSMenuItem) {
         item.state = launchAtLogin == .enabled ? .on : .off

@@ -6,6 +6,20 @@ import XCTest
 @testable import LanguageSwitcherMacOS
 
 final class TextShortcutGestureRecognizerTests: XCTestCase {
+    func testStaggeredModifiersDoNotFormTripleShortcut() {
+        let chord = TextShortcutChord(modifiers: [.shift, .option, .control], functionKey: nil)
+        for simultaneous in [false, true] {
+            var recognizer = makeRecognizer([.convertToNextLayout: .once(chord)])
+            _ = recognizer.handle(down(.shift, .shift, 0))
+            _ = recognizer.handle(down(.option, [.shift, .option], 0.1))
+            if !simultaneous { _ = recognizer.handle(up(.option, .shift, 0.2)) }
+            _ = recognizer.handle(down(.control, simultaneous ? chord.modifiers : [.shift, .control], 0.3))
+            if simultaneous { _ = recognizer.handle(up(.option, [.shift, .control], 0.4)) }
+            _ = recognizer.handle(up(.shift, .control, 0.5))
+            XCTAssertEqual(recognizer.handle(up(.control, [], 0.6)), simultaneous ? .trigger(.convertToNextLayout) : .none)
+        }
+    }
+
     func testModifiedLetterSupportsAllThreeGestures() {
         let key = TextShortcutKey.alphanumeric(ShortcutAlphanumericKey(rawValue: "A")!)
         let chord = TextShortcutChord(modifiers: .control, key: key)

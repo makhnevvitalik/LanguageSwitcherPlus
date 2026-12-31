@@ -2,11 +2,161 @@
 // SPDX-License-Identifier: MIT AND LicenseRef-Commons-Clause-1.0
 
 import AppKit
+import LanguageSwitcherApplication
 import LanguageSwitcherDomain
 @testable import LanguageSwitcherMacOS
 import XCTest
 
 final class CGEventKeyboardMonitorTrackingTests: XCTestCase {
+    func testExclusionsPreserveTheOwnerOfAKeyAcrossApplicationChanges() throws {
+        let app = TrackingApplicationProvider()
+        let chord = TextShortcutChord(modifiers: .command, key: .alphanumeric(.init(rawValue: "K")!))
+        var activations = 0
+        let (monitor, buffer) = makeMonitor(
+            modifiers: [.command], shortcuts: [.convertToNextLayout: .once(chord)], app: app,
+            diagnostics: { if $0.hasPrefix("shortcut.activated") { activations += 1 } }
+        )
+        var terminal = ApplicationKeyboardRules()
+        terminal.enabled = false
+        var editor = ApplicationKeyboardRules()
+        editor.command = false
+        monitor.updateApplicationRules(["terminal": terminal, "editor": editor])
+        func press(_ type: NSEvent.EventType, repeatKey: Bool = false) throws -> Bool {
+            try sendKey(keyCode: 40, characters: "k", flags: type == .keyDown ? .command : [],
+                        type: type, isRepeat: repeatKey, intercept: true, to: monitor)
+        }
+        try type("abc", into: monitor)
+        XCTAssertTrue(try press(.keyDown))
+        app.applicationID = "terminal"
+        XCTAssertTrue(try press(.keyDown, repeatKey: true))
+        XCTAssertTrue(try press(.keyUp))
+        XCTAssertEqual(activations, 0)
+        XCTAssertNil(buffer.snapshot(for: "editor"))
+        try type("ignored", into: monitor)
+        XCTAssertNil(buffer.snapshot(for: "terminal"))
+        XCTAssertFalse(try press(.keyDown))
+        app.applicationID = "editor"
+        XCTAssertFalse(try press(.keyDown, repeatKey: true))
+        XCTAssertFalse(try press(.keyUp))
+        XCTAssertTrue(try press(.keyDown))
+        XCTAssertTrue(try press(.keyUp))
+        XCTAssertEqual(activations, 1)
+        XCTAssertTrue(try press(.keyDown))
+        editor.textShortcuts = false
+        monitor.updateApplicationRules(["editor": editor])
+        XCTAssertTrue(try press(.keyUp))
+        XCTAssertEqual(activations, 1)
+        XCTAssertFalse(try press(.keyDown))
+        XCTAssertFalse(try press(.keyUp))
+        try type("ignored", into: monitor)
+        XCTAssertNil(buffer.snapshot(for: "editor"))
+        monitor.updateApplicationRules([:])
+        try type("new", into: monitor)
+        XCTAssertEqual(buffer.snapshot(for: "editor")?.text, "new")
+    }
+
+    func testShortcutDoesNotCrossAppsBeforeActivationNotificationEvenWithoutRules() throws {
+        let app = TrackingApplicationProvider()
+        let key = TextShortcutKey.alphanumeric(.init(rawValue: "K")!)
+        var activations = 0
+        let (monitor, _) = makeMonitor(
+            shortcuts: [.convertToNextLayout: .once(TextShortcutChord(modifiers: .command, key: key))],
+            app: app, diagnostics: { if $0.hasPrefix("shortcut.activated") { activations += 1 } }
+        )
+        XCTAssertTrue(try sendKey(keyCode: 40, characters: "k", flags: .command, intercept: true, to: monitor))
+        app.applicationID = "terminal"
+        XCTAssertTrue(try sendKey(keyCode: 40, characters: "k", type: .keyUp, intercept: true, to: monitor))
+        XCTAssertEqual(activations, 0)
+    }
+
+    func testQueuedModifierSwitchSurvivesTypingButNotAppRuleOrMonitorChanges() throws {
+        let app = TrackingApplicationProvider()
+        var switches = 0
+        let (monitor, _) = makeMonitor(modifiers: [.command], shortcuts: [:], app: app,
+                                       onSwitch: { switches += 1 })
+        func tap() throws {
+            for down in [true, false] {
+                let event = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 55, keyDown: down))
+                event.type = .flagsChanged
+                event.flags = down ? .maskCommand : []
+                monitor.handle(type: .flagsChanged, event: event)
+            }
+        }
+        func flush() {
+            let drained = expectation(description: "main queue processed")
+            DispatchQueue.main.async { drained.fulfill() }
+            wait(for: [drained], timeout: 1)
+        }
+        try tap()
+        try type("x", into: monitor)
+        flush()
+        XCTAssertEqual(switches, 1)
+        try tap()
+        app.applicationID = "terminal"
+        flush()
+        XCTAssertEqual(switches, 1)
+        try tap()
+        var rule = ApplicationKeyboardRules()
+        rule.command = false
+        monitor.updateApplicationRules(["terminal": rule])
+        flush()
+        XCTAssertEqual(switches, 1)
+        monitor.updateApplicationRules([:])
+        try tap()
+        monitor.stop()
+        flush()
+        XCTAssertEqual(switches, 1)
+    }
+
+    func testPerAppModifierRulesCannotEnableGloballyDisabledShortcuts() throws {
+        let context = InputContextTracker()
+        let (monitor, _) = makeMonitor(modifiers: [.command], shortcuts: [:], contextTracker: context)
+        var rule = ApplicationKeyboardRules()
+        rule.textShortcuts = false
+        monitor.updateApplicationRules(["editor": rule])
+
+        func recognizedTap(_ code: CGKeyCode, _ mask: CGEventFlags) throws -> Bool {
+            let before = context.generation
+            for down in [true, false] {
+                let event = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down))
+                event.type = .flagsChanged
+                event.flags = down ? mask : []
+                monitor.handle(type: .flagsChanged, event: event)
+            }
+            return !context.isCurrent(before)
+        }
+
+        XCTAssertTrue(try recognizedTap(55, .maskCommand))
+        XCTAssertFalse(try recognizedTap(63, .maskSecondaryFn))
+        rule.command = false
+        monitor.updateApplicationRules(["editor": rule])
+        XCTAssertFalse(try recognizedTap(55, .maskCommand))
+        monitor.updateApplicationRules([:])
+        XCTAssertTrue(try recognizedTap(55, .maskCommand))
+    }
+
+    func testDoublePressCannotSpanRuleChanges() throws {
+        let chord = TextShortcutChord(modifiers: .control, key: .alphanumeric(.init(rawValue: "K")!))
+        var activations = 0
+        let (monitor, _) = makeMonitor(
+            shortcuts: [.convertToNextLayout: .repeatTwice(chord)],
+            diagnostics: { if $0.hasPrefix("shortcut.activated") { activations += 1 } }
+        )
+        func tap() throws {
+            try sendKey(keyCode: 40, characters: "k", flags: .control, intercept: true, to: monitor)
+            try sendKey(keyCode: 40, characters: "k", type: .keyUp, intercept: true, to: monitor)
+        }
+        try tap()
+        var rule = ApplicationKeyboardRules()
+        rule.enabled = false
+        monitor.updateApplicationRules(["editor": rule])
+        monitor.updateApplicationRules([:])
+        try tap()
+        XCTAssertEqual(activations, 0)
+        try tap()
+        XCTAssertEqual(activations, 1)
+    }
+
     func testSwitchingAloneTracksInteractionWithoutKeepingTypedText() throws {
         let context = InputContextTracker()
         let (monitor, buffer) = makeMonitor(
@@ -211,6 +361,8 @@ final class CGEventKeyboardMonitorTrackingTests: XCTestCase {
         ],
         scope: TextConversionScope = .lastWord,
         contextTracker: InputContextTracker = InputContextTracker(),
+        app: TrackingApplicationProvider = TrackingApplicationProvider(),
+        onSwitch: @escaping () -> Void = { XCTFail("Unexpected input-source switch") },
         diagnostics: ((String) -> Void)? = nil
     ) -> (CGEventKeyboardMonitor, TrackedTextBuffer) {
         let buffer = TrackedTextBuffer()
@@ -222,8 +374,8 @@ final class CGEventKeyboardMonitorTrackingTests: XCTestCase {
             textConversionScope: scope,
             trackedTextBuffer: buffer,
             contextTracker: contextTracker,
-            applicationProvider: TrackingApplicationProvider(),
-            onModifierTrigger: { XCTFail("Unexpected input-source switch") },
+            applicationProvider: app,
+            onModifierTrigger: onSwitch,
             onTextAction: { _ in XCTFail("An offscreen monitor must not dispatch a text action") },
             onUnavailable: { XCTFail("No event tap should be started") },
             diagnostics: diagnostics
@@ -271,5 +423,5 @@ private final class DeniedInputMonitoringPermission: InputMonitoringPermissionCh
 }
 
 private final class TrackingApplicationProvider: FrontmostApplicationProviding {
-    var applicationID: String? { "editor" }
+    var applicationID: String? = "editor"
 }

@@ -7,6 +7,7 @@ import LanguageSwitcherMacOS
 
 @MainActor
 final class PanelPresentation: ObservableObject {
+    @Published var ruleStatus: String?
     @Published var isPanel = true
     @Published var monitoringWarning: KeyboardMonitoringWarning?
 }
@@ -19,7 +20,7 @@ struct PanelContent: View {
     let width: CGFloat
     let settingsButton: NSPopUpButton
     let updateButton: NSButton
-    let textTools: TextToolsMenuController
+    @ObservedObject var textTools: TextToolsMenuController
     let keyboardSwitching: KeyboardSwitchingMenuController
     let resume: () -> Void
 
@@ -73,6 +74,12 @@ struct PanelContent: View {
                 if updates.availableRelease != nil {
                     PanelNativeControl(view: updateButton)
                         .padding(.leading, -2)
+                        .frame(minHeight: AppStyle.Layout.headerStatusHeight)
+                } else if let status = presentation.ruleStatus {
+                    Text(status)
+                        .font(Font(AppStyle.Font.statusText))
+                        .foregroundStyle(Color(nsColor: AppStyle.Color.stateDetailText))
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(minHeight: AppStyle.Layout.headerStatusHeight)
                 } else {
                     Color.clear.frame(width: 0, height: AppStyle.Layout.headerStatusHeight)
@@ -139,7 +146,8 @@ struct PanelRow<Control: View>: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
                 if let detail {
-                    Text(detail).font(Font(AppStyle.Font.supportingText)).foregroundStyle(.secondary)
+                    Text(detail).font(Font(AppStyle.Font.supportingText))
+                        .foregroundStyle(Color(nsColor: AppStyle.Color.stateDetailText))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

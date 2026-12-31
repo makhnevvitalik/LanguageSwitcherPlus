@@ -28,10 +28,13 @@ public enum LexiconLanguageResolver {
 }
 
 public protocol AutomaticLayoutConverting: AnyObject {
+    func supportsConversion(_ source: InputSource) -> Bool
+
     func convert(
         _ text: String,
-        current: InputSource,
-        availableInputSources: [InputSource]
+        current: InputSource?,
+        availableInputSources: [InputSource],
+        targetInputSourceID: String?
     ) -> LanguageAwareLayoutConversion?
 }
 
@@ -50,34 +53,35 @@ public final class LanguageAwareLayoutConverter: AutomaticLayoutConverting {
         self.spellingChecker = spellingChecker
     }
 
+    public func supportsConversion(_ source: InputSource) -> Bool {
+        supportedCharacters(for: source) != nil
+    }
+
+    private func supportedCharacters(for source: InputSource) -> Set<Character>? {
+        guard source.supportsTextConversion,
+              let language = LexiconLanguageResolver.languageCode(for: source.localeIdentifier),
+              frequencyProvider.supports(languageCode: language),
+              let characters = keyboardLayoutProvider.characters(inputSourceID: source.id),
+              !characters.isEmpty else { return nil }
+        return characters
+    }
+
     public func convert(
         _ text: String,
-        current: InputSource,
-        availableInputSources: [InputSource]
+        current: InputSource?,
+        availableInputSources: [InputSource],
+        targetInputSourceID: String? = nil
     ) -> LanguageAwareLayoutConversion? {
-        let lexiconInputSources = availableInputSources.filter {
-            guard $0.supportsTextConversion,
-                  let languageCode = LexiconLanguageResolver.languageCode(
-                      for: $0.localeIdentifier
-                  ) else {
-                return false
-            }
-            return frequencyProvider.supports(languageCode: languageCode)
-        }
-        let sourceCharacters = Dictionary(uniqueKeysWithValues: lexiconInputSources.compactMap {
-            inputSource -> (String, Set<Character>)? in
-            guard let characters = keyboardLayoutProvider.characters(
-                inputSourceID: inputSource.id
-            ) else {
-                return nil
-            }
-            return (inputSource.id, characters)
+        let sourceCharacters = Dictionary(uniqueKeysWithValues: availableInputSources.compactMap { source in
+            supportedCharacters(for: source).map { (source.id, $0) }
         })
-        let supportedInputSources = lexiconInputSources.filter {
+        let supportedInputSources = availableInputSources.filter {
             sourceCharacters[$0.id] != nil
         }
         guard supportedInputSources.count > 1 else { return nil }
 
+        let orderedSources = currentFirst(current, in: supportedInputSources)
+        var maps: [Direction: KeyboardLayoutMap?] = [:]
         var convertedText = ""
         var lastChangedInputSourceID: String?
 
@@ -87,17 +91,24 @@ public final class LanguageAwareLayoutConverter: AutomaticLayoutConverting {
                 continue
             }
 
-            let conversion = conversion(
-                for: fragment.text,
-                current: current,
-                availableInputSources: supportedInputSources,
-                sourceCharacters: sourceCharacters
-            )
-            let result = conversion?.text ?? fragment.text
-            convertedText += result
-            if result != fragment.text, let conversion {
-                lastChangedInputSourceID = conversion.targetInputSourceID
+            guard let sourceID = detectSource(
+                of: fragment.text, in: orderedSources, sourceCharacters: sourceCharacters
+            ), let targetID = targetInputSourceID ?? InputSourceCycle.next(
+                after: sourceID, in: supportedInputSources
+            )?.id, targetID != sourceID, sourceCharacters[targetID] != nil else {
+                convertedText += fragment.text
+                continue
             }
+            let direction = Direction(from: sourceID, to: targetID)
+            if maps[direction] == nil {
+                // Cache missing maps as well, only for this conversion.
+                maps.updateValue(keyboardLayoutProvider.map(from: sourceID, to: targetID), forKey: direction)
+            }
+            let result = maps[direction].flatMap { $0 }.map {
+                KeyboardLayoutConverter.convert(fragment.text, using: $0)
+            } ?? fragment.text
+            convertedText += result
+            if result != fragment.text { lastChangedInputSourceID = targetID }
         }
 
         guard convertedText != text, let lastChangedInputSourceID else { return nil }
@@ -107,13 +118,11 @@ public final class LanguageAwareLayoutConverter: AutomaticLayoutConverting {
         )
     }
 
-    private func conversion(
-        for fragment: String,
-        current: InputSource,
-        availableInputSources: [InputSource],
+    private func detectSource(
+        of fragment: String,
+        in orderedSources: [InputSource],
         sourceCharacters: [String: Set<Character>]
-    ) -> FragmentConversion? {
-        let orderedSources = currentFirst(current, in: availableInputSources)
+    ) -> String? {
         var candidates: [LayoutConversionCandidate] = []
 
         for source in orderedSources {
@@ -131,20 +140,7 @@ public final class LanguageAwareLayoutConverter: AutomaticLayoutConverting {
             )
         }
 
-        guard let sourceCandidate = LayoutConversionCandidateSelector.best(in: candidates),
-              let target = InputSourceCycle.next(
-                  after: sourceCandidate.inputSourceID,
-                  in: availableInputSources
-              ), let map = keyboardLayoutProvider.map(
-                  from: sourceCandidate.inputSourceID,
-                  to: target.id
-              ) else {
-            return nil
-        }
-        return FragmentConversion(
-            text: KeyboardLayoutConverter.convert(fragment, using: map),
-            targetInputSourceID: target.id
-        )
+        return LayoutConversionCandidateSelector.best(in: candidates)?.inputSourceID
     }
 
     private func candidate(
@@ -179,10 +175,10 @@ public final class LanguageAwareLayoutConverter: AutomaticLayoutConverting {
     }
 
     private func currentFirst(
-        _ current: InputSource,
+        _ current: InputSource?,
         in inputSources: [InputSource]
     ) -> [InputSource] {
-        guard let currentIndex = inputSources.firstIndex(where: { $0.id == current.id }),
+        guard let current, let currentIndex = inputSources.firstIndex(where: { $0.id == current.id }),
               currentIndex != inputSources.startIndex else {
             return inputSources
         }
@@ -234,7 +230,7 @@ private struct TextFragment {
     let isWhitespace: Bool
 }
 
-private struct FragmentConversion {
-    let text: String
-    let targetInputSourceID: String
+private struct Direction: Hashable {
+    let from: String
+    let to: String
 }

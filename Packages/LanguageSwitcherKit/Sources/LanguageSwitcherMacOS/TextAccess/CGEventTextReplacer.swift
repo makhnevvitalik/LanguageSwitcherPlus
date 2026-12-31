@@ -148,11 +148,16 @@ public final class CGEventTextReplacer: SelectedTextEventReplacing {
     ) -> Bool {
         isBusy = true
         var cancelled = false
-        for (index, pair) in eventPairs.enumerated() {
+        for pair in eventPairs {
             schedule { [contextTracker, frontmostPID, post] in
                 guard !cancelled else { return }
-                guard contextTracker.isCurrent(generation),
-                      index != 0 || frontmostPID() == targetPID else {
+                guard contextTracker.isCurrent(generation) else {
+                    cancelled = true
+                    return
+                }
+                // A workspace activation notification may arrive after the next queued pair.
+                guard frontmostPID() == targetPID else {
+                    contextTracker.recordInteraction()
                     cancelled = true
                     return
                 }

@@ -43,6 +43,17 @@ struct TrackedTextBufferSnapshot: Equatable {
 }
 
 public final class TrackedTextBuffer {
+    // A real keystroke during a queued replacement starts a separate segment.
+    private var pendingReplacement: UInt64?
+
+    func beginReplacement(of snapshot: TrackedTextBufferSnapshot) {
+        pendingReplacement = snapshot.generation
+    }
+
+    func endReplacement(of snapshot: TrackedTextBufferSnapshot) {
+        if pendingReplacement == snapshot.generation { pendingReplacement = nil }
+    }
+
     private var generation: UInt64 = 0
     private var applicationID: String?
     private var inputs: [TrackedKeyInput] = []
@@ -63,7 +74,7 @@ public final class TrackedTextBuffer {
         applicationID: String
     ) {
         guard !text.isEmpty else { return }
-        if self.applicationID != applicationID || startsNewSegmentOnNextInput {
+        if self.applicationID != applicationID || startsNewSegmentOnNextInput || pendingReplacement == generation {
             self.applicationID = applicationID
             inputs.removeAll(keepingCapacity: true)
             startsNewSegmentOnNextInput = false
@@ -78,7 +89,7 @@ public final class TrackedTextBuffer {
 
     func recordBackspace(applicationID: String) {
         guard !hasAmbiguousBackspace(for: applicationID) else { return }
-        guard self.applicationID == applicationID, let last = inputs.last else {
+        guard pendingReplacement != generation, self.applicationID == applicationID, let last = inputs.last else {
             invalidate()
             return
         }
