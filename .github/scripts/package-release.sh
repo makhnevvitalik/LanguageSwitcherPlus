@@ -20,11 +20,11 @@ version="${tag#v}"
 info="$app/Contents/Info.plist"
 app_version="$(/usr/bin/plutil -extract CFBundleShortVersionString raw -o - "$info")"
 app_name="$(/usr/bin/plutil -extract CFBundleDisplayName raw -o - "$info")"
-case "$app_name" in
-  "Language Switcher Plus") edition=Plus ;;
-  "Language Switcher Dev") edition=Dev ;;
-  *) echo "Unsupported app name: $app_name" >&2; exit 1 ;;
-esac
+edition=Plus
+if [[ "$app_name" != "Language Switcher $edition" ]]; then
+  echo "Unsupported app name: $app_name" >&2
+  exit 1
+fi
 bundle_name="$app_name.app"
 if [[ "$app_version" != "$version" || "${app##*/}" != "$bundle_name" ]]; then
   echo "Expected $bundle_name version $version for release tag $tag." >&2

@@ -20,7 +20,6 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Override these repository variables in another edition without changing this workflow.
   EDITION_PACKAGE_PATH: ${{ vars.EDITION_PACKAGE_PATH || 'Packages/LanguageSwitcherPlusEdition' }}
   EXPECTED_APP_SANDBOX: ${{ vars.EXPECTED_APP_SANDBOX || 'YES' }}
 
@@ -82,7 +81,7 @@ jobs:
             echo "LanguageSwitcherApplication must not depend on concrete adapters." >&2
             exit 1
           fi
-          if grep -R -n -E '^import LanguageSwitcher(Plus|Dev)Edition$' Packages/LanguageSwitcherKit/Sources; then
+          if grep -R -n -E '^import LanguageSwitcher[[:alnum:]_]+Edition$' Packages/LanguageSwitcherKit/Sources; then
             echo "LanguageSwitcherKit must not depend on an edition package." >&2
             exit 1
           fi

@@ -5,22 +5,18 @@
 
 Language Switcher Plus lets you switch input languages with a quick Fn/Globe or Command tap and fix text typed in the wrong layout or case with customizable global shortcuts.
 
-Having trouble with selected-text actions in professional code editors such as JetBrains IDEs or Visual Studio Code? [Compare Plus and Dev](#plus-or-dev).
-
 [Download the latest release](https://github.com/makhnevvitalik/LanguageSwitcherPlus/releases/latest)
 
 ## Contents
 
 - [English](#english)
   - [Features](#features)
-  - [Plus or Dev?](#plus-or-dev)
   - [Install and start](#install-and-start)
   - [Permissions](#permissions)
   - [Text actions](#text-actions)
   - [License](#license)
 - [Русский](#русский)
   - [Возможности](#возможности)
-  - [Plus или Dev?](#plus-или-dev)
   - [Установка и запуск](#установка-и-запуск)
   - [Разрешения](#разрешения)
   - [Действия с текстом](#действия-с-текстом)
@@ -37,10 +33,6 @@ Having trouble with selected-text actions in professional code editors such as J
 - Change text to Uppercase, Lowercase, Capitalize Words, or Invert Case.
 - Assign global shortcuts using modifiers, F1–F20, letters, and digits with Once, Twice, and Hold + twice press patterns.
 - Apply shortcut actions to recently typed text, the last word, or selected text.
-
-### Plus or Dev?
-
-Plus is recommended for most users: macOS limits the app’s access to the system and personal data. If selected-text actions do not work in professional code editors such as JetBrains IDEs or Visual Studio Code, try [Language Switcher Dev](https://github.com/makhnevvitalik/LanguageSwitcherDev). It has broader access to other apps and therefore runs without App Sandbox. Both editions otherwise offer the same features.
 
 ### Install and start
 
@@ -64,6 +56,8 @@ Language Switcher Plus requires macOS 14 or later.
 
 ### Permissions
 
+Language Switcher Plus runs in the macOS App Sandbox.
+
 | Permission | Used for |
 | --- | --- |
 | **Input Monitoring** | Language switching and global shortcuts |
@@ -79,7 +73,9 @@ Quick example: assign a shortcut to **Convert Layout**, type text using the wron
 
 Select text in an app, open the menu bar panel and use **Selection**. With two supported layouts, **Fix layout** converts the selection directly. With three or more, **Convert Layout** lets you choose **Automatically** or a target layout for this action only. Shortcuts always use automatic conversion.
 
-Hover over a layout in **Active inputs** to check whether it supports conversion. Layouts without conversion support still work for switching. **Change case** works even if fewer than two supported layouts are selected. Plus reads the selection with ⌘C, so editors that copy an entire line without a selection may change that line.
+Hover over a layout in **Active inputs** to check whether it supports conversion. Layouts without conversion support still work for switching. **Change case** works even if fewer than two supported layouts are selected.
+
+Plus uses ⌘C to read selected text. Some editors, including JetBrains IDEs and Visual Studio Code, can copy the current line when nothing is selected. In that case, the action applies to the whole line.
 
 #### App exceptions
 
@@ -129,8 +125,6 @@ Bundled FrequencyWords data is licensed separately under CC BY-SA 4.0. See [THIR
 
 Language Switcher Plus позволяет быстро переключать языки ввода нажатием Fn/Globe или Command и исправлять текст, набранный в неверной раскладке или регистре, с помощью настраиваемых глобальных сочетаний клавиш.
 
-Возникли проблемы с действиями над выделенным текстом в профессиональных редакторах кода, например в IDE от JetBrains или Visual Studio Code? [Сравните Plus и Dev](#plus-или-dev).
-
 [Скачать последнюю версию](https://github.com/makhnevvitalik/LanguageSwitcherPlus/releases/latest)
 
 ### Возможности
@@ -142,10 +136,6 @@ Language Switcher Plus позволяет быстро переключать я
 - Преобразование текста в верхний и нижний регистр, написание слов с прописной буквы или инвертирование регистра.
 - Настраиваемые глобальные сочетания из модификаторов, F1–F20, букв и цифр с вариантами «Один раз», «Дважды» и «Удержание + двойное нажатие».
 - Применение действий к недавно набранному тексту, последнему слову или выделенному тексту.
-
-### Plus или Dev?
-
-Для большинства пользователей подходит Plus: macOS ограничивает доступ приложения к системе и личным данным. Если действия с выделенным текстом не работают в профессиональных редакторах кода, например в IDE от JetBrains или Visual Studio Code, попробуйте [Language Switcher Dev](https://github.com/makhnevvitalik/LanguageSwitcherDev). Она получает более широкий доступ к другим приложениям и поэтому работает без App Sandbox. В остальном возможности обеих редакций одинаковы.
 
 ### Установка и запуск
 
@@ -169,6 +159,8 @@ Language Switcher Plus требует macOS 14 или новее.
 
 ### Разрешения
 
+Language Switcher Plus работает в песочнице macOS (App Sandbox).
+
 | Разрешение | Для чего используется |
 | --- | --- |
 | **Мониторинг ввода** | Переключение языка и глобальные сочетания |
@@ -184,7 +176,9 @@ Language Switcher Plus требует macOS 14 или новее.
 
 Выделите текст в приложении и откройте панель через значок в строке меню. Если выбраны две поддерживаемые раскладки, нажмите **Исправить раскладку** в строке **Выделение**. Если раскладок три или больше, откройте **Сменить раскладку** и выберите **Автоматически** или нужную раскладку. Выбор действует один раз. При использовании сочетаний направление определяется автоматически.
 
-Наведите указатель на раскладку в строке **Активные источники ввода**. Если преобразование для неё недоступно, появится подсказка. Переключаться на эту раскладку по-прежнему можно. **Изменить регистр** доступно и при одной поддерживаемой раскладке. Plus получает выделение через ⌘C. Если редактор без выделения копирует всю строку, действие может изменить её целиком.
+Наведите указатель на раскладку в строке **Активные источники ввода**. Если преобразование для неё недоступно, появится подсказка. Переключаться на эту раскладку по-прежнему можно. **Изменить регистр** доступно и при одной поддерживаемой раскладке.
+
+Plus получает выделенный текст через ⌘C. Если ничего не выделено, некоторые редакторы, в том числе IDE от JetBrains и Visual Studio Code, могут скопировать текущую строку. В этом случае действие применяется ко всей строке.
 
 #### Исключения для приложений
 

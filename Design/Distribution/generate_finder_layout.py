@@ -192,7 +192,7 @@ def regenerate_layout(edition):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("edition", choices=["Plus", "Dev"])
+    parser.add_argument("edition", choices=["Plus"])
     parser.add_argument("--verify-mounted", type=Path)
     args = parser.parse_args()
     if args.verify_mounted is None:
